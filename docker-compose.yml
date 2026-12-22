@@ -5,6 +5,7 @@
 #                                └─► target-web :80 ──► webapp :8000
 #
 #   core (172.32.0.0/24): shipper ──► collector ──► ingest ──► redis (stream bulwark:auth)
+#                          engine: bulwark:auth ──► R1-R7 ──► bulwark:detections
 #   (the shipper tails the targets' log volumes; it stands in for an agent on each host)
 #
 # No NAT anywhere: targets see each attacker's real IP, like in production.
@@ -54,6 +55,7 @@ services:
     image: bulwark/webapp:dev
     environment:
       LAB_USERS: ${LAB_USERS:-alice:Sunflower-42,bob:Riverbank-17,carol:Lantern-88}
+      LAB_EXTRA_USERS: "20"
       TRUSTED_PROXIES: 172.31.0.20
     networks:
       inside: { ipv4_address: 172.31.0.21 }
@@ -79,6 +81,18 @@ services:
     networks:
       - outside
     depends_on:
+      edge: { condition: service_healthy }
+
+  # Normal users (typos, an office behind one NAT IP) for false-positive tests.
+  # Same image as the attacker, separate containers, so their IPs never mix.
+  benign:
+    image: bulwark/attacker:dev
+    environment: *lab-env
+    cap_add: [NET_ADMIN]
+    networks:
+      - outside
+    depends_on:
+      attacker: { condition: service_started }
       edge: { condition: service_healthy }
 
   redis:
@@ -113,6 +127,15 @@ services:
       - vector_data:/var/lib/vector
     depends_on:
       ingest: { condition: service_healthy }
+
+  engine:
+    build: ./engine
+    image: bulwark/engine:dev
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    networks: [core]
+    depends_on:
+      redis: { condition: service_healthy }
 
   shipper:
     build: ./shipper

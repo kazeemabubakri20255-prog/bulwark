@@ -47,7 +47,14 @@ def load_users(spec: str) -> dict[str, bytes]:
     return users
 
 
-USERS = load_users(os.environ.get("LAB_USERS", ""))
+def extra_users(count: int) -> str:
+    """LAB_EXTRA_USERS=20 adds user01..user20 with password Office-NN! (stuffing and NAT scenarios)."""
+    return ",".join(f"user{n:02d}:Office-{n:02d}!" for n in range(1, count + 1))
+
+
+USERS = load_users(
+    os.environ.get("LAB_USERS", "") + "," + extra_users(int(os.environ.get("LAB_EXTRA_USERS", "0")))
+)
 _DUMMY_HASH = _hash(secrets.token_hex(8))
 _log_lock = threading.Lock()
 

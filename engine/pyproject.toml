@@ -1,0 +1,23 @@
+[project]
+name = "bulwark-engine"
+version = "0.2.0"
+description = "Bulwark detection engine: R1-R7 brute force rules over the AuthEvent stream"
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml==6.0.5",
+    "redis==8.2.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["bulwark_engine"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

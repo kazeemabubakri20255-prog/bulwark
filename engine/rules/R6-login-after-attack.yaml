@@ -1,0 +1,23 @@
+id: R6
+name: login-after-attack
+description: >
+  A successful login right after a burst of failures: the attack may have
+  worked. Checked per IP (that IP failed a lot, then got in) and per
+  account (the account was attacked from several IPs, then someone got in).
+  The per-IP bar is 8 failures so a user who mistypes a few times does
+  not fire it.
+attack: T1078
+type: sequence
+keys:
+  - key: src_ip
+    min_prior: 8
+  - key: username
+    min_prior: 8
+    min_prior_distinct: { field: src_ip, count: 3 }
+trigger:
+  outcome: [success]
+match:
+  outcome: [failure, invalid_user]
+window: 15m
+cooldown: 15m
+base_score: 60

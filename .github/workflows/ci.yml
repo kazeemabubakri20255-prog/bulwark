@@ -10,15 +10,26 @@ permissions:
 
 jobs:
   unit:
-    name: Unit tests (ingest, web target)
+    name: Unit tests (ingest, engine, web target)
     runs-on: ubuntu-24.04
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Ingest
         working-directory: ingest
+        run: |
+          pip install -e '.[test]'
+          python -m pytest -q
+      - name: Detection engine (rules, scenarios S1-S8, runner on real Redis)
+        working-directory: engine
+        env:
+          BULWARK_TEST_REDIS: redis://localhost:6379/15
         run: |
           pip install -e '.[test]'
           python -m pytest -q
@@ -32,21 +43,23 @@ jobs:
     name: Collector parser tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: make test-collector
 
   smoke:
-    name: Lab smoke test (Phase 1 gate)
+    name: Lab gates (Phase 1 pipeline, Phase 2 detection)
     runs-on: ubuntu-24.04
     needs: [unit, collector]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Docker version
         run: docker version --format 'Docker Engine {{.Server.Version}}'
       - name: Start the lab
         run: make lab
-      - name: Smoke test
+      - name: Phase 1 gate (pipeline)
         run: make smoke
+      - name: Phase 2 gate (live attacks vs detections)
+        run: make detect-smoke
       - name: Service logs on failure
         if: failure()
         run: docker compose logs --tail=100

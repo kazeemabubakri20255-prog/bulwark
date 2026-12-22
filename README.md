@@ -10,11 +10,43 @@ local Docker lab started with one command.
 
 ![Bulwark pipeline](docs/img/architecture.png)
 
-> **Status: Phase 1 of 6 complete.** The lab and the real-time log pipeline
-> work end to end. Detection, scoring and automatic blocking arrive in phases
-> 2–4. See the [design doc](docs/DESIGN.md) for the full plan.
+> **Status: Phase 2 of 6 complete.** The lab, the real-time log pipeline and
+> the seven detection rules work end to end. Scoring and automatic blocking
+> arrive in phases 3–4. See the [design doc](docs/DESIGN.md) for the full plan.
 
-## What works today (Phase 1)
+## Detection (Phase 2)
+
+Seven rules, each a short YAML file in [`engine/rules/`](engine/rules/), mapped
+to MITRE ATT&CK:
+
+| Rule | Catches | ATT&CK |
+| --- | --- | --- |
+| R1 fast brute force | 10+ failures from one IP in 60 s | T1110.001 |
+| R2 slow brute force | 30+ failures from one IP in 1 h | T1110.001 |
+| R3 password spray | one IP failing on 5+ usernames in 10 min | T1110.003 |
+| R4 distributed attack | one account failing from 5+ IPs in 10 min | T1110.001 |
+| R5 credential stuffing | 10+ real accounts, ≤2 tries each, from one IP | T1110.004 |
+| R6 login after attack | a success right after a burst of failures | T1078 |
+| R7 username enumeration | 5+ non-existent usernames from one IP | T1589 |
+
+`make detect-smoke` attacks the lab from 8 attacker containers with distinct IPs
+while 2 more act as normal users, then checks what fired:
+
+| Scenario (last run) | Rules fired | Time to detect |
+| --- | --- | --- |
+| S1 Hydra brute force on SSH | R1, R2, R3, R7 | 0.6 s |
+| S3 5 IPs attacking one account, 3 tries each | R4 | 0.5 s |
+| S4 credential stuffing on the API | R1, R3, R5, R7 | 1.3 s |
+| S5 brute force, then the right password | R1, R6 | 1.9 s |
+| S6 user mistypes 5 times, then logs in | none | – |
+| S7 20 staff behind one NAT IP, 5 typos | none | – |
+
+The same scenarios, plus slow spraying (S2) and a forgotten retry script (S8),
+run offline as unit tests in under a second. Every threshold has a test on
+both sides of it, and the tests were checked by breaking each rule on purpose:
+every deliberate mistake made them fail.
+
+## The pipeline (Phase 1)
 
 - **A realistic, attackable lab:** an nftables edge firewall in front of a real
   OpenSSH server and an Nginx + FastAPI app with an HTML login and a JSON token
@@ -44,7 +76,9 @@ git clone https://github.com/kazeemabubakri20255-prog/bulwark.git
 cd bulwark
 make lab      # build and start everything
 make smoke    # run the Phase 1 gate
+make detect-smoke # run the Phase 2 gate: real attacks vs detections
 make tail     # watch events arrive live (in a second terminal)
+make detections # watch rules fire live
 make attacker # shell on the attacker box: try hydra yourself
 ```
 
@@ -66,6 +100,7 @@ attacker ──► edge (nftables) ──► target-ssh :22
 
 core 172.32.0.0/24 (internal)
 shipper ──► collector (Vector) ──► ingest ──► redis  stream: bulwark:auth
+engine (R1–R7) reads bulwark:auth ──► stream: bulwark:detections
 ```
 
 Every attempt becomes one **AuthEvent** ([schema](schemas/auth_event.schema.json)):
@@ -88,25 +123,27 @@ cannot leak one downstream.
 | `shipper/` | rsyslog agent: tails auth logs, pushes lines to the collector |
 | `collector/` | Vector config and parser unit tests |
 | `ingest/` | Schema gate: validates, stamps and stores AuthEvents |
+| `engine/` | Detection engine and the R1–R7 rule files |
 | `schemas/` | The AuthEvent JSON Schema |
-| `scripts/` | `smoke.sh` end-to-end gate |
+| `scripts/` | `smoke.sh` (Phase 1) and `detect_smoke.sh` (Phase 2) gates |
 | `docs/` | [Design doc](docs/DESIGN.md) and [decision records](docs/adr/) |
 
 ## Tests
 
 ```bash
-make test     # ingest + web target unit tests, collector parser tests
-make smoke    # full end-to-end gate against the running lab
+make test         # 89 unit tests: ingest, engine, web target, collector parsers
+make smoke        # Phase 1 gate against the running lab
+make detect-smoke # Phase 2 gate against the running lab
 ```
 
-CI runs all of them on every push, including the full lab smoke test.
+CI runs all of them on every push, including both lab gates.
 
 ## Roadmap
 
 ![Build plan](docs/img/phases.png)
 
 1. **Lab and log pipeline** ✅
-2. Detection rules R1–R7 (brute force, spraying, distributed, stuffing, login after attack)
+2. **Detection rules R1–R7** ✅
 3. Enrichment (AbuseIPDB, GeoLite2, Tor) and explainable triage scoring
 4. Go responder: expiring nftables bans, account lock, safety rails, Telegram alerts
 5. Case store and dashboard

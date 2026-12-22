@@ -1,0 +1,14 @@
+id: R2
+name: slow-bruteforce
+description: >
+  A steady trickle of failures from one IP over an hour, paced to stay
+  under burst thresholds like R1.
+attack: T1110.001
+type: count
+key: src_ip
+match:
+  outcome: [failure, invalid_user]
+window: 1h
+threshold: 30
+cooldown: 30m
+base_score: 30

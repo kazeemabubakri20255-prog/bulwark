@@ -84,3 +84,8 @@ def test_username_is_escaped_on_success_page():
     with TestClient(main.app) as c:
         r = c.post("/login", data={"username": "<b>x</b>", "password": "pw"})
     assert "<b>x</b>" not in r.text and "&lt;b&gt;" in r.text
+
+
+def test_extra_users_for_office_and_stuffing_scenarios():
+    assert main.extra_users(3) == "user01:Office-01!,user02:Office-02!,user03:Office-03!"
+    assert main.extra_users(0) == ""
