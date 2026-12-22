@@ -1,5 +1,4 @@
-"""The JSON Schema (for other languages and docs) and the Pydantic model
-(used at runtime) must describe the same AuthEvent."""
+# The JSON Schema and the Pydantic model must describe the same AuthEvent.
 
 import json
 from pathlib import Path
@@ -7,7 +6,6 @@ from typing import get_args
 
 import jsonschema
 import pytest
-
 from bulwark_ingest.models import AuthEvent, Method, Outcome, Surface
 
 SCHEMA = json.loads(
@@ -16,15 +14,28 @@ SCHEMA = json.loads(
 
 SAMPLES = [
     {
-        "ts": "2026-12-22T10:00:00.000Z", "surface": "ssh", "src_ip": "172.30.0.10",
-        "src_port": 5, "username": "root", "user_exists": True, "outcome": "failure",
-        "method": "password", "target_host": "target-ssh",
+        "ts": "2026-12-22T10:00:00.000Z",
+        "surface": "ssh",
+        "src_ip": "172.30.0.10",
+        "src_port": 5,
+        "username": "root",
+        "user_exists": True,
+        "outcome": "failure",
+        "method": "password",
+        "target_host": "target-ssh",
         "raw": "Failed password for root from 172.30.0.10 port 5 ssh2",
     },
     {
-        "ts": "2026-12-22T10:00:00.000Z", "surface": "api", "src_ip": "2001:db8::1",
-        "src_port": None, "username": "x", "user_exists": False, "outcome": "invalid_user",
-        "method": "password", "user_agent": None, "target_host": "target-web",
+        "ts": "2026-12-22T10:00:00.000Z",
+        "surface": "api",
+        "src_ip": "2001:db8::1",
+        "src_port": None,
+        "username": "x",
+        "user_exists": False,
+        "outcome": "invalid_user",
+        "method": "password",
+        "user_agent": None,
+        "target_host": "target-web",
         "path": "/api/v1/auth/token",
     },
 ]

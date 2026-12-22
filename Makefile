@@ -37,6 +37,10 @@ smoke: ## Phase 1 gate: real traffic on every surface, checked end to end
 detect-smoke: ## Phase 2+3 gates: real attacks fire the right rules and verdicts, normal users nothing
 	./scripts/detect_smoke.sh
 
+lint: ## ruff check + format check
+	ruff check .
+	ruff format --check .
+
 test: test-ingest test-engine test-scorer test-webapp test-collector ## Run all unit tests
 
 test-ingest: ## Ingest unit tests
@@ -55,4 +59,4 @@ test-collector: ## Collector parser tests (needs Docker)
 	docker run --rm -e INGEST_TOKEN=test -v "$(CURDIR)/collector:/etc/vector:ro" \
 		timberio/vector:0.48.0-debian test /etc/vector/vector.yaml /etc/vector/tests/parsers.test.yaml
 
-.PHONY: help lab down reset ps logs tail detections decisions attacker smoke detect-smoke test test-ingest test-engine test-scorer test-webapp test-collector
+.PHONY: lint help lab down reset ps logs tail detections decisions attacker smoke detect-smoke test test-ingest test-engine test-scorer test-webapp test-collector

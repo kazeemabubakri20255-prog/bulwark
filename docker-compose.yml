@@ -1,5 +1,3 @@
-# Bulwark lab: `make lab` brings this up, `make smoke` checks it end to end.
-#
 #   outside (172.30.0.0/24)      inside (172.31.0.0/24)
 #   attacker ──► edge (nftables) ──► target-ssh :22
 #   benign ───┘  (office 172.33.0.0/24)
@@ -8,9 +6,8 @@
 #   core (172.32.0.0/24): shipper ──► collector ──► ingest ──► redis (stream bulwark:auth)
 #                          engine: bulwark:auth ──► R1-R7 ──► bulwark:detections
 #                          scorer: bulwark:detections ──► enrich + score ──► bulwark:decisions
-#   (the shipper tails the targets' log volumes; it stands in for an agent on each host)
 #
-# No NAT anywhere: targets see each attacker's real IP, like in production.
+# no NAT: targets see real client IPs
 
 x-lab-env: &lab-env
   OUTSIDE_NET: 172.30.0.0/24
@@ -88,8 +85,7 @@ services:
     depends_on:
       edge: { condition: service_healthy }
 
-  # Normal users (typos, an office behind one NAT IP) for false-positive tests.
-  # Same image as the attacker, on their own "office" network.
+  # normal users for the false-positive scenarios
   benign:
     image: bulwark/attacker:dev
     environment:
@@ -168,15 +164,13 @@ services:
       - shipper_state:/var/spool/rsyslog
     depends_on:
       collector: { condition: service_started }
-      # Start after the writers so they create (and own) the log volumes.
+      # writers must create the log volumes first (ownership)
       webapp: { condition: service_healthy }
       target-ssh: { condition: service_started }
 
 networks:
-  # The edge routes between these two networks. Docker 28+ normally drops
-  # traffic that reaches a container through another network's bridge
-  # ("direct routing" protection); nat-unprotected turns that off for the
-  # lab networks only, so routing through the edge works.
+  # Docker 28+ drops traffic routed between bridges ("direct routing" protection),
+  # which breaks routing through the edge. nat-unprotected disables it here.
   outside:
     driver_opts:
       com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected

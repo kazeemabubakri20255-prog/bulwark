@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Phase 1 gate: drive real traffic at every surface and check that each one
-# lands in the event stream as a valid AuthEvent.  Run with `make smoke`.
+# Phase 1 gate (make smoke)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

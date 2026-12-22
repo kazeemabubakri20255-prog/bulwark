@@ -1,7 +1,4 @@
-"""Watch AuthEvents arrive in real time:  python -m bulwark_ingest.tail
-
-`make tail` runs this inside the ingest container.
-"""
+"""make tail"""
 
 from __future__ import annotations
 

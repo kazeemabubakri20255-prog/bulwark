@@ -1,6 +1,4 @@
 #!/bin/sh
-# Loads the edge ruleset and stays up. Forwarding is enabled through
-# the compose `sysctls` setting (net.ipv4.ip_forward=1).
 set -eu
 
 : "${OUTSIDE_NET:?}" "${OFFICE_NET:?}" "${INSIDE_NET:?}" "${SSH_TARGET_IP:?}" "${WEB_TARGET_IP:?}"
@@ -16,6 +14,5 @@ nft -f /etc/bulwark/ruleset.nft
 echo "edge: ruleset loaded"
 nft list table inet bulwark
 
-# Stay alive; react to `docker stop` promptly.
 trap 'exit 0' TERM INT
 while :; do sleep 3600 & wait $!; done

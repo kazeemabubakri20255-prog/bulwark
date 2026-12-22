@@ -1,6 +1,4 @@
-# Bulwark collector: receives raw auth log lines from the shipper, turns
-# every line into an AuthEvent and sends it to the ingest service.
-# Parser tests live in collector/tests/ and run with `make test-collector`.
+# parser tests: collector/tests/ (make test-collector)
 
 data_dir: /var/lib/vector
 
@@ -8,10 +6,7 @@ api:
   enabled: false
 
 sources:
-  # The shipper (rsyslog, one per host) pushes each new log line here the
-  # moment it is written: {"tag":"ssh"|"web","line":"<original line>"}.
-  # Pushing beats tailing files from here: Vector's file source only polls
-  # a quiet file every 10 s, too slow for real-time response.
+  # pushed by the shipper; docs/adr/0001 explains why not the file source
   shipper:
     type: socket
     mode: tcp
@@ -24,12 +19,8 @@ sources:
       codec: json
 
 transforms:
-  # OpenSSH lines, prefixed with a UTC timestamp by `ts` in the target:
-  #   2026-12-22T10:00:00.123Z Failed password for root from 1.2.3.4 port 5 ssh2
-  #   2026-12-22T10:00:00.123Z Failed password for invalid user bob from 1.2.3.4 port 5 ssh2
-  #   2026-12-22T10:00:00.123Z Accepted publickey for alice from 1.2.3.4 port 5 ssh2: ED25519 SHA256:...
-  # Everything else (connection noise, "Invalid user x from ..." which is
-  # always followed by its own "Failed ..." line) is dropped on purpose.
+  # 2026-12-22T10:00:00.123Z Failed password for [invalid user] root from 1.2.3.4 port 5 ssh2
+  # "Invalid user x from ..." lines are dropped, a "Failed password" line always follows
   parse_ssh:
     type: remap
     inputs: [shipper]
@@ -57,8 +48,7 @@ transforms:
         "raw": truncate(line, 2048)
       }
 
-  # The web app already writes AuthEvent-shaped JSON; check it and keep only
-  # known fields so a bug in the app cannot leak extra data downstream.
+  # copy known fields only, so nothing extra (like a password) gets through
   parse_web:
     type: remap
     inputs: [shipper]

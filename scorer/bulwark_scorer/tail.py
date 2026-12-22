@@ -1,4 +1,4 @@
-"""Watch decisions live, with their reasons:  python -m bulwark_scorer.tail   (make decisions)"""
+"""make decisions"""
 
 from __future__ import annotations
 

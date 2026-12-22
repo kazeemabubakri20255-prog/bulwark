@@ -1,5 +1,3 @@
-"""Each rule on its own, right at its thresholds."""
-
 from helpers import engine, ev, fired, run
 
 
@@ -8,6 +6,7 @@ def only(rule_id, dets):
 
 
 # ---- R1 fast brute force: 10 failures / 60 s / IP ----
+
 
 def test_r1_fires_at_exactly_ten_failures():
     assert only("R1", run([ev(i) for i in range(10)]))
@@ -28,11 +27,14 @@ def test_r1_counts_invalid_users_too():
 
 
 def test_r1_is_per_ip():
-    events = [ev(i, ip="203.0.113.1") for i in range(5)] + [ev(i, ip="203.0.113.2") for i in range(5)]
+    events = [ev(i, ip="203.0.113.1") for i in range(5)] + [
+        ev(i, ip="203.0.113.2") for i in range(5)
+    ]
     assert not only("R1", run(events))
 
 
 # ---- R2 slow brute force: 30 failures / hour / IP ----
+
 
 def test_r2_catches_paced_attack_that_r1_misses():
     events = [ev(i * 100) for i in range(30)]  # one every 100 s, under 50 minutes
@@ -42,8 +44,12 @@ def test_r2_catches_paced_attack_that_r1_misses():
 
 # ---- R3 spray: 5 distinct usernames failing / 10 min / IP ----
 
+
 def test_r3_fires_on_five_usernames():
-    assert only("R3", run([ev(i * 10, user=u) for i, u in enumerate(["root", "alice", "bob", "carol", "dave"])]))
+    assert only(
+        "R3",
+        run([ev(i * 10, user=u) for i, u in enumerate(["root", "alice", "bob", "carol", "dave"])]),
+    )
 
 
 def test_r3_quiet_on_one_username_many_times():
@@ -51,13 +57,16 @@ def test_r3_quiet_on_one_username_many_times():
 
 
 def test_r3_guard_ignores_ip_with_mostly_successes():
-    fails = [ev(i, user=u) for i, u in enumerate(["user01", "user02", "user03", "user04", "user05"])]
+    fails = [
+        ev(i, user=u) for i, u in enumerate(["user01", "user02", "user03", "user04", "user05"])
+    ]
     wins = [ev(10 + i, user=f"user{i + 1:02d}", outcome="success") for i in range(25)]
     # success arrives first so the ratio is high when the 5th failure lands
     assert not only("R3", run(wins + [ev(40 + e.ts - fails[0].ts, user=e.username) for e in fails]))
 
 
 # ---- R4 distributed: 5 IPs failing on one username / 10 min ----
+
 
 def test_r4_fires_on_five_ips_one_account():
     events = [ev(i * 20, ip=f"192.0.2.{i}", user="carol") for i in range(5)]
@@ -71,6 +80,7 @@ def test_r4_quiet_on_four_ips():
 
 
 # ---- R5 stuffing: 10 real accounts, <=2 tries each, / 10 min / IP ----
+
 
 def test_r5_fires_on_ten_real_accounts_one_try_each():
     assert only("R5", run([ev(i * 3, user=f"user{i + 1:02d}", surface="api") for i in range(10)]))
@@ -87,6 +97,7 @@ def test_r5_ignores_unknown_usernames():
 
 
 # ---- R6 login after attack ----
+
 
 def test_r6_fires_on_success_after_eight_failures_from_ip():
     events = [ev(i, user="alice") for i in range(8)] + [ev(10, user="alice", outcome="success")]
@@ -109,18 +120,24 @@ def test_r6_per_account_needs_three_attacking_ips():
 
 
 def test_r6_failures_older_than_window_do_not_count():
-    events = [ev(i, user="alice") for i in range(10)] + [ev(16 * 60, user="alice", outcome="success")]
+    events = [ev(i, user="alice") for i in range(10)] + [
+        ev(16 * 60, user="alice", outcome="success")
+    ]
     assert not only("R6", run(events))
 
 
 # ---- R7 enumeration: 5 invalid usernames / 10 min / IP ----
 
+
 def test_r7_fires_on_invalid_usernames_only():
     assert only("R7", run([ev(i, user=f"ghost{i}") for i in range(5)]))
-    assert not only("R7", run([ev(i, user=u) for i, u in enumerate(["root", "alice", "bob", "carol", "dave"])]))
+    assert not only(
+        "R7", run([ev(i, user=u) for i, u in enumerate(["root", "alice", "bob", "carol", "dave"])])
+    )
 
 
 # ---- engine behaviour ----
+
 
 def test_cooldown_suppresses_repeats_then_fires_again():
     eng = engine()
@@ -175,6 +192,7 @@ def test_benign_success_never_fires():
 
 
 # ---- evidence features used by the scorer ----
+
 
 def test_scripted_attack_looks_machine_like():
     d = only("R1", run([ev(i * 0.2) for i in range(10)]))[0]  # perfectly steady, 5/s

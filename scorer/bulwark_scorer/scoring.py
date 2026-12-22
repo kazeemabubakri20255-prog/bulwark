@@ -1,13 +1,4 @@
-"""Triage: turn a detection plus what we know about the source into a
-0-100 score, a verdict and actions, with one written reason per point.
-
-Pure function: no Redis, no network. runner.py gathers the context.
-
-    score = clamp(base_score(rule) + sum(evidence points), 0, 100)
-
-Verdicts: >= block threshold -> block; >= escalate -> escalate; else log.
-Allowlisted IPs are always ignored.
-"""
+"""score = clamp(rule base score + evidence points, 0, 100). Weights: config/scoring.yaml"""
 
 from __future__ import annotations
 
@@ -43,7 +34,7 @@ class ScoringConfig:
     lock_account: frozenset
 
     @classmethod
-    def load(cls, path: str | Path) -> "ScoringConfig":
+    def load(cls, path: str | Path) -> ScoringConfig:
         raw = yaml.safe_load(Path(path).read_text())
         t = raw["thresholds"]
         if not 0 < t["escalate"] < t["block"] <= 100:
@@ -68,11 +59,9 @@ class ScoringConfig:
 
 @dataclass
 class Context:
-    """Facts the runner looked up for this detection."""
-
     intel: IpIntel
-    other_rules_recent: set[str] = field(default_factory=set)  # other rules on this IP, last hour
-    known_good: bool = False  # a targeted user logged in cleanly from this IP recently
+    other_rules_recent: set[str] = field(default_factory=set)
+    known_good: bool = False
 
 
 @dataclass
@@ -85,7 +74,7 @@ class Decision:
     key_value: str
     base_score: int
     score: int
-    verdict: str  # block | escalate | log | ignore
+    verdict: str  # block, escalate, log, ignore
     actions: list[dict]
     reasons: list[dict]
     intel: dict
@@ -106,13 +95,15 @@ def score_detection(det: dict, ctx: Context, cfg: ScoringConfig, decision_id: st
     intel = ctx.intel
     rule_id = det["rule_id"]
     by_ip = det["key_field"] == "src_ip"
-    add(det["base_score"], f"{rule_id} {det['rule_name']} fired: {det['summary'].split(': ', 1)[-1]}")
+    add(
+        det["base_score"],
+        f"{rule_id} {det['rule_name']} fired: {det['summary'].split(': ', 1)[-1]}",
+    )
 
     if intel.scope == "allowlisted":
         add(0, f"{intel.ip} is on the allowlist: never blocked")
         return _decide(det, cfg, reasons, intel, decision_id, forced="ignore")
 
-    # --- who is the source ---
     conf = intel.abuse_confidence
     if conf is not None and conf >= p["abuse_high"]["min_confidence"]:
         add(p["abuse_high"]["points"], f"reputation: abuse confidence {conf}%")
@@ -124,34 +115,53 @@ def score_detection(det: dict, ctx: Context, cfg: ScoringConfig, decision_id: st
         org = f" ({intel.as_org})" if intel.as_org else ""
         add(p["hosting_asn"]["points"], f"source is a hosting/VPS network{org}, not a home ISP")
 
-    # --- how the attempts looked ---
     if det.get("invalid_ratio", 0) > p["mostly_invalid_users"]["min_ratio"]:
-        add(p["mostly_invalid_users"]["points"], f"{det['invalid_ratio']:.0%} of usernames tried do not exist")
+        add(
+            p["mostly_invalid_users"]["points"],
+            f"{det['invalid_ratio']:.0%} of usernames tried do not exist",
+        )
     common = sorted(set(det.get("usernames", [])) & set(p["common_target_names"]["names"]))
     if common:
-        add(p["common_target_names"]["points"], f"targets common attack usernames: {', '.join(common)}")
+        add(
+            p["common_target_names"]["points"],
+            f"targets common attack usernames: {', '.join(common)}",
+        )
     mt = p["machine_timing"]
     cv = det.get("gap_cv")
-    if det.get("rate_per_s", 0) >= mt["min_rate_per_s"] and cv is not None and cv <= mt["max_gap_cv"]:
+    if (
+        det.get("rate_per_s", 0) >= mt["min_rate_per_s"]
+        and cv is not None
+        and cv <= mt["max_gap_cv"]
+    ):
         add(mt["points"], f"machine-like timing: {det['rate_per_s']:.1f} tries/s at a steady pace")
 
-    # --- what else we know ---
     others = sorted(ctx.other_rules_recent - {rule_id})
     if others:
         cr = p["correlated_rules"]
         pts = min(cr["max"], cr["per_rule"] * len(others))
         add(pts, f"other rules fired for this source in the last hour: {', '.join(others)}")
     if ctx.known_good and rule_id not in cfg.lock_account:
-        add(p["known_good_login"]["points"], "this user logged in cleanly from this IP in the last 7 days")
+        add(
+            p["known_good_login"]["points"],
+            "this user logged in cleanly from this IP in the last 7 days",
+        )
     if intel.shared_nat and det.get("success_ratio", 0) >= p["shared_nat"]["min_success_ratio"]:
-        add(p["shared_nat"]["points"], f"known shared NAT with {det['success_ratio']:.0%} successful logins")
+        add(
+            p["shared_nat"]["points"],
+            f"known shared NAT with {det['success_ratio']:.0%} successful logins",
+        )
 
     if not by_ip:
-        add(0, f"keyed on {det['key_field']}={det['key_value']}: no single IP to block, a human decides")
+        add(
+            0,
+            f"keyed on {det['key_field']}={det['key_value']}: no single IP to block, a human decides",
+        )
     return _decide(det, cfg, reasons, intel, decision_id)
 
 
-def _decide(det, cfg, reasons, intel: IpIntel, decision_id: str, forced: str | None = None) -> Decision:
+def _decide(
+    det, cfg, reasons, intel: IpIntel, decision_id: str, forced: str | None = None
+) -> Decision:
     score = max(0, min(100, sum(r["points"] for r in reasons)))
     rule_id = det["rule_id"]
     by_ip = det["key_field"] == "src_ip"

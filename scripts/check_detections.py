@@ -76,7 +76,9 @@ def main() -> int:
     if "R4" not in got:
         failures.append("S3: R4 did not fire for carol")
     if any(d["key_field"] == "src_ip" and d["key_value"] in s3_ips for d in dets):
-        failures.append("S3: a single distributed IP was flagged on its own (3 tries each should not be)")
+        failures.append(
+            "S3: a single distributed IP was flagged on its own (3 tries each should not be)"
+        )
     if ttd is not None and ttd > TTD_LIMIT_S:
         failures.append(f"S3: time to detect {ttd:.1f}s is over {TTD_LIMIT_S}s")
 
@@ -89,7 +91,11 @@ def main() -> int:
             failures.append(f"{name}: normal users fired {sorted(got)}")
 
     benign_users = {"bob"} | {f"user{n:02d}" for n in range(1, 21)}
-    noisy = {d["key_value"] for d in dets if d["key_field"] == "username" and d["key_value"] in benign_users}
+    noisy = {
+        d["key_value"]
+        for d in dets
+        if d["key_field"] == "username" and d["key_value"] in benign_users
+    }
     if noisy:
         failures.append(f"account-level detections on normal users: {sorted(noisy)}")
 

@@ -1,12 +1,4 @@
-"""Runs the engine against Redis: bulwark:auth in, bulwark:detections out.
-
-Restart-safe:
-- Reads through a consumer group, so a crash re-delivers unacknowledged events.
-- On start, replays the last <longest rule window> of events in replay mode
-  to rebuild the sliding windows, and restores cooldowns from recent
-  detections, so a restart neither misses an attack in progress nor
-  repeats one it already reported.
-"""
+"""bulwark:auth -> engine -> bulwark:detections"""
 
 from __future__ import annotations
 
@@ -29,7 +21,7 @@ STREAM_IN = "bulwark:auth"
 STREAM_OUT = "bulwark:detections"
 GROUP = "engine"
 HEARTBEAT_KEY = "bulwark:engine:heartbeat"
-KNOWN_GOOD_PREFIX = "bulwark:known_good:"  # + username -> zset {src_ip: last clean success ts}
+KNOWN_GOOD_PREFIX = "bulwark:known_good:"  # zset per user: src_ip -> ts
 KNOWN_GOOD_TTL_S = 7 * 24 * 3600
 
 
@@ -43,8 +35,6 @@ class Runner:
         self.engine = engine
         self.consumer = consumer
         self.running = True
-
-    # ---------- startup ----------
 
     def ensure_group(self) -> None:
         try:
@@ -61,14 +51,15 @@ class Runner:
         return "0-0"
 
     def warm_up(self) -> None:
-        """Rebuild windows from recent history and restore cooldowns."""
+        # replay the longest window so in-progress attacks aren't missed,
+        # and restore cooldowns so we don't re-alert on ones already reported
         upto = self.last_delivered()
         if upto == "0-0":
             return
         upto_s = int(upto.split("-")[0]) / 1000
         start = _ms_id(upto_s - self.engine.max_window_s)
         replayed = 0
-        for entry_id, fields in self._scan(STREAM_IN, start, upto):
+        for _entry_id, fields in self._scan(STREAM_IN, start, upto):
             self.engine.process(Event.from_json(fields["event"]), emit=False)
             replayed += 1
 
@@ -76,7 +67,9 @@ class Runner:
         start = _ms_id(time.time() - self.engine.max_cooldown_s)
         for _, fields in self._scan(STREAM_OUT, start, "+"):
             d = json.loads(fields["detection"])
-            self.engine.restore_cooldown(d["rule_id"], d["key_field"], d["key_value"], parse_ts(d["last_seen"]))
+            self.engine.restore_cooldown(
+                d["rule_id"], d["key_field"], d["key_value"], parse_ts(d["last_seen"])
+            )
             restored += 1
         log.info("warm-up: replayed %d events, restored %d cooldowns", replayed, restored)
 
@@ -92,8 +85,6 @@ class Runner:
             ms, seq = last.split("-")
             start = f"{ms}-{int(seq) + 1}"
 
-    # ---------- main loop ----------
-
     def handle(self, entries) -> int:
         published = 0
         pipe = self.r.pipeline(transaction=False)
@@ -106,12 +97,23 @@ class Runner:
                 continue
             dets = self.engine.process(event)
             for det in dets:
-                pipe.xadd(STREAM_OUT, {"detection": det.to_json()}, maxlen=100_000, approximate=True)
-                log.info("DETECTION %s %s score=%d %s", det.rule_id, det.key_value, det.base_score, det.summary)
+                pipe.xadd(
+                    STREAM_OUT, {"detection": det.to_json()}, maxlen=100_000, approximate=True
+                )
+                log.info(
+                    "DETECTION %s %s score=%d %s",
+                    det.rule_id,
+                    det.key_value,
+                    det.base_score,
+                    det.summary,
+                )
                 published += 1
-            if event.outcome == "success" and not dets and not self.engine.recently_flagged(event.src_ip, event.ts):
-                # A clean login: remembered for 7 days so the scorer can tell a
-                # user's own mistakes from an attack (design doc: -30 points).
+            if (
+                event.outcome == "success"
+                and not dets
+                and not self.engine.recently_flagged(event.src_ip, event.ts)
+            ):
+                # used by the scorer's known-good rule
                 key = KNOWN_GOOD_PREFIX + event.username
                 pipe.zadd(key, {event.src_ip: event.ts})
                 pipe.zremrangebyscore(key, "-inf", event.ts - KNOWN_GOOD_TTL_S)
@@ -121,14 +123,12 @@ class Runner:
         return published
 
     def run(self) -> None:
-        # start() also handles anything delivered before a crash but never acknowledged.
         self.start()
         log.info("engine running: %d rules, consumer %s", len(self.engine.rules), self.consumer)
         while self.running:
             self.step()
 
     def start(self) -> None:
-        """Startup only (group, warm-up, pending); used by tests before step()."""
         self.ensure_group()
         self.warm_up()
         pending = self.r.xreadgroup(GROUP, self.consumer, {STREAM_IN: "0"}, count=10_000)
@@ -136,7 +136,6 @@ class Runner:
             self.handle(entries)
 
     def step(self, block_ms: int = 1000) -> int:
-        """Read and process one batch. Returns detections published."""
         self.r.set(HEARTBEAT_KEY, str(time.time()), ex=30)
         batch = self.r.xreadgroup(GROUP, self.consumer, {STREAM_IN: ">"}, count=500, block=block_ms)
         return sum(self.handle(entries) for _, entries in batch or [])
@@ -152,7 +151,9 @@ def main() -> None:
     )
     rules = load_rules(os.environ.get("RULES_DIR", "/etc/bulwark/rules"))
     r = redis.from_url(os.environ.get("REDIS_URL", "redis://redis:6379/0"), decode_responses=True)
-    runner = Runner(r, DetectionEngine(rules), consumer=os.environ.get("CONSUMER", socket.gethostname()))
+    runner = Runner(
+        r, DetectionEngine(rules), consumer=os.environ.get("CONSUMER", socket.gethostname())
+    )
     signal.signal(signal.SIGTERM, runner.stop)
     signal.signal(signal.SIGINT, runner.stop)
     runner.run()

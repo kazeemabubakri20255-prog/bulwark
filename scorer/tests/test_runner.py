@@ -1,10 +1,9 @@
-"""Scorer service against a real Redis (set BULWARK_TEST_REDIS)."""
+# needs BULWARK_TEST_REDIS, e.g. redis://localhost:6379/15
 
 import json
 import os
 
 import pytest
-
 from bulwark_scorer.enrichment import Allowlist, Enricher, IntelFile
 from bulwark_scorer.runner import KNOWN_GOOD_PREFIX, STREAM_IN, STREAM_OUT, Scorer
 from helpers import CFG, det

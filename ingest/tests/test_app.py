@@ -1,10 +1,9 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
 from bulwark_ingest.app import create_app, split_body
 from bulwark_ingest.sink import MemorySink
+from fastapi.testclient import TestClient
 
 GOOD = {
     "ts": "2026-12-22T10:00:00.123Z",

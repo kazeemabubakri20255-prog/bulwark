@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Phase 2 and 3 gates: real attacks against the lab must fire the right rules
-# and get the right verdicts; real-looking normal users must trigger nothing.  Run with `make detect-smoke`
-# after `make lab`.
+# Phase 2 and 3 gates (make detect-smoke)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -22,8 +20,7 @@ for i in 2 3 4 5 6 7 8 9; do declare "A$i=$(ip_of attacker $i)"; done
 B1=$(ip_of benign 1); B2=$(ip_of benign 2)
 SINCE=$(date +%s)
 
-# Cooldowns (up to 30 min) deliberately stop repeat alerts for an IP that was
-# just reported, so a rerun right after a previous run would see nothing new.
+# rule cooldowns would hide a rerun on the same IPs
 if ! $DC exec -T ingest python - "$SINCE" "$A2,$A3,$A4,$A5,$A6,$A7,$A8,$A9,$B1,$B2" < scripts/check_fresh.py; then exit 1; fi
 
 step "S1 fast SSH brute force   (attacker 2, $A2)"

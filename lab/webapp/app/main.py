@@ -1,9 +1,4 @@
-"""Lab web target: an HTML login and a JSON token API.
-
-Every login attempt is written as one AuthEvent-shaped JSON line, which
-the collector ships to Bulwark. Passwords are never logged.
-LAB ONLY: fake users, no real secrets.
-"""
+"""Lab login target (HTML form + token API). Logs one AuthEvent JSON line per attempt."""
 
 from __future__ import annotations
 
@@ -15,7 +10,7 @@ import json
 import os
 import secrets
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request
@@ -25,9 +20,7 @@ from pydantic import BaseModel
 TARGET_HOST = os.environ.get("TARGET_HOST", "target-web")
 LOG_PATH = Path(os.environ.get("AUTH_LOG", "/var/log/bulwark/web/auth.jsonl"))
 # Only this peer may set X-Real-IP / X-Real-Port (the nginx container).
-TRUSTED_PROXIES = {
-    p.strip() for p in os.environ.get("TRUSTED_PROXIES", "").split(",") if p.strip()
-}
+TRUSTED_PROXIES = {p.strip() for p in os.environ.get("TRUSTED_PROXIES", "").split(",") if p.strip()}
 
 _SALT = secrets.token_bytes(16)
 _DUMMY_HASH = b""
@@ -38,7 +31,6 @@ def _hash(password: str) -> bytes:
 
 
 def load_users(spec: str) -> dict[str, bytes]:
-    """LAB_USERS="alice:pass1,bob:pass2" -> {username: scrypt hash}."""
     users: dict[str, bytes] = {}
     for pair in filter(None, (p.strip() for p in spec.split(","))):
         name, _, password = pair.partition(":")
@@ -48,7 +40,7 @@ def load_users(spec: str) -> dict[str, bytes]:
 
 
 def extra_users(count: int) -> str:
-    """LAB_EXTRA_USERS=20 adds user01..user20 with password Office-NN! (stuffing and NAT scenarios)."""
+    # user01..userNN with password Office-NN!
     return ",".join(f"user{n:02d}:Office-{n:02d}!" for n in range(1, count + 1))
 
 
@@ -62,7 +54,7 @@ app = FastAPI(title="Bulwark lab web target", docs_url=None, redoc_url=None)
 
 
 def check_password(username: str, password: str) -> tuple[bool, bool]:
-    """Returns (user_exists, password_ok). Same work whether or not the user exists."""
+    # hash even for unknown users so timing doesn't reveal which exist
     stored = USERS.get(username)
     candidate = _hash(password)
     if stored is None:
@@ -85,12 +77,10 @@ def client_address(request: Request) -> tuple[str, int | None]:
     return peer, peer_port
 
 
-def log_attempt(
-    request: Request, surface: str, username: str, user_exists: bool, ok: bool
-) -> None:
+def log_attempt(request: Request, surface: str, username: str, user_exists: bool, ok: bool) -> None:
     ip, port = client_address(request)
     event = {
-        "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        "ts": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "surface": surface,
         "src_ip": ip,
         "src_port": port,

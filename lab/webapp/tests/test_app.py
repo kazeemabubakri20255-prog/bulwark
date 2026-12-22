@@ -3,9 +3,8 @@ from pathlib import Path
 
 import jsonschema
 import pytest
-from fastapi.testclient import TestClient
-
 from app import main
+from fastapi.testclient import TestClient
 
 SCHEMA = json.loads(
     (Path(__file__).resolve().parents[3] / "schemas" / "auth_event.schema.json").read_text()
@@ -26,7 +25,10 @@ def logged():
 def test_web_login_outcomes_are_logged(client):
     assert client.post("/login", data={"username": "alice", "password": "nope"}).status_code == 401
     assert client.post("/login", data={"username": "ghost", "password": "x"}).status_code == 401
-    assert client.post("/login", data={"username": "alice", "password": "Sunflower-42"}).status_code == 200
+    assert (
+        client.post("/login", data={"username": "alice", "password": "Sunflower-42"}).status_code
+        == 200
+    )
     outcomes = [(e["username"], e["outcome"], e["user_exists"]) for e in logged()]
     assert outcomes == [
         ("alice", "failure", True),
@@ -75,7 +77,9 @@ def test_real_ip_header_used_from_trusted_proxy():
 def test_garbage_real_ip_from_proxy_falls_back_to_peer():
     main.LOG_PATH.unlink(missing_ok=True)
     with TestClient(main.app, client=("10.9.9.9", 1)) as c:
-        c.post("/login", data={"username": "a", "password": "b"}, headers={"X-Real-IP": "not-an-ip"})
+        c.post(
+            "/login", data={"username": "a", "password": "b"}, headers={"X-Real-IP": "not-an-ip"}
+        )
     assert logged()[0]["src_ip"] == "10.9.9.9"
 
 

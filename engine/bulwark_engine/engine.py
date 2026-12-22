@@ -1,8 +1,4 @@
-"""The detection engine: feeds each AuthEvent through every rule.
-
-Pure and synchronous (no Redis, no clock): give it events, get detections.
-runner.py wraps it with Redis; the tests drive it directly.
-"""
+"""Runs every rule over each event. No I/O here; see runner.py."""
 
 from __future__ import annotations
 
@@ -49,15 +45,15 @@ class DetectionEngine:
     def max_cooldown_s(self) -> float:
         return max(r.cooldown_s for r in self.rules)
 
-    def restore_cooldown(self, rule_id: str, key_field: str, key_value: str, fired_at: float) -> None:
-        """Used after a restart so a recent detection is not repeated."""
+    def restore_cooldown(
+        self, rule_id: str, key_field: str, key_value: str, fired_at: float
+    ) -> None:
         for slot in self._slots:
             if slot.rule.id == rule_id and slot.key_spec["key"] == key_field:
                 prev = slot.last_fired.get(key_value, 0.0)
                 slot.last_fired[key_value] = max(prev, fired_at)
 
     def recently_flagged(self, src_ip: str, at: float, within_s: float = 900) -> bool:
-        """Did any per-IP rule fire for this IP in the last `within_s` seconds (event time)?"""
         for slot in self._slots:
             if slot.key_spec["key"] == "src_ip":
                 last = slot.last_fired.get(src_ip)
@@ -66,10 +62,7 @@ class DetectionEngine:
         return False
 
     def process(self, event: Event, emit: bool = True) -> list[Detection]:
-        """Add one event; return the detections it triggers.
-
-        emit=False rebuilds state (windows) without reporting, for replay.
-        """
+        # emit=False is used when replaying history on startup
         self.events_seen += 1
         out: list[Detection] = []
         for slot in self._slots:
@@ -99,7 +92,9 @@ class DetectionEngine:
                 slot.windows.expire_idle(event.ts)
         return out
 
-    def _build(self, slot: _Slot, key_field: str, key_value: str, window: list[Event], verdict) -> Detection:
+    def _build(
+        self, slot: _Slot, key_field: str, key_value: str, window: list[Event], verdict
+    ) -> Detection:
         rule = slot.rule
         hits = verdict.matched
         return Detection(
@@ -133,12 +128,8 @@ def _rate(hits: list[Event]) -> float:
 
 
 def _gap_cv(hits: list[Event]) -> float | None:
-    """Coefficient of variation of the gaps between attempts.
-
-    A script fires at a steady pace (CV near 0); people are irregular (CV near
-    or above 1). None when there are too few gaps to say.
-    """
-    gaps = [b.ts - a.ts for a, b in zip(hits, hits[1:])]
+    # stdev/mean of the gaps: ~0 for a script, ~1 or more for a person
+    gaps = [b.ts - a.ts for a, b in zip(hits, hits[1:], strict=False)]
     if len(gaps) < 3:
         return None
     mean = statistics.fmean(gaps)
@@ -148,5 +139,4 @@ def _gap_cv(hits: list[Event]) -> float | None:
 
 
 def _top(values, limit: int = SAMPLE_LIMIT) -> list[str]:
-    """Most frequent first, capped."""
     return [v for v, _ in Counter(values).most_common(limit)]

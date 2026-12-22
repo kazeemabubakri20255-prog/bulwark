@@ -1,10 +1,9 @@
 #!/usr/sbin/nft -f
-# Bulwark edge firewall. ${VARS} are filled in by entrypoint.sh.
+# ${VARS} are filled in by entrypoint.sh
 flush ruleset
 
 table inet bulwark {
-    # Filled by the responder. Each element carries its own timeout,
-    # e.g.  nft add element inet bulwark blocklist_v4 { 203.0.113.9 timeout 1h }
+    # filled by the responder: nft add element inet bulwark blocklist_v4 { 203.0.113.9 timeout 1h }
     set blocklist_v4 {
         type ipv4_addr
         flags timeout
@@ -17,14 +16,13 @@ table inet bulwark {
     chain forward {
         type filter hook forward priority filter; policy drop;
 
-        # Bans come first so they also cut connections that are already open.
+        # before the established rule so bans also cut open connections
         ip saddr @blocklist_v4 counter drop comment "bulwark: banned"
         ip6 saddr @blocklist_v6 counter drop comment "bulwark: banned"
 
         ct state established,related accept
         ct state invalid drop
 
-        # Client networks (internet and office) may only reach the two published services.
         ip saddr { ${OUTSIDE_NET}, ${OFFICE_NET} } ip daddr ${SSH_TARGET_IP} tcp dport 22 accept
         ip saddr { ${OUTSIDE_NET}, ${OFFICE_NET} } ip daddr ${WEB_TARGET_IP} tcp dport 80 accept
         ip saddr { ${OUTSIDE_NET}, ${OFFICE_NET} } ip daddr ${INSIDE_NET} icmp type echo-request accept

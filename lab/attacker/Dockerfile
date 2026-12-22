@@ -1,5 +1,3 @@
-# Attacker box for the lab: Hydra plus scripting tools.
-# Lives on the "outside" network and can only reach targets through the edge.
 FROM debian:bookworm-slim
 
 RUN apt-get update \

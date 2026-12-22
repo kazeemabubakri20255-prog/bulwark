@@ -16,8 +16,13 @@ _ids = itertools.count()
 VALID = {"root", "alice", "bob", "carol", "dave"} | {f"user{n:02d}" for n in range(1, 31)}
 
 
-def ev(t: float, ip: str = "203.0.113.10", user: str = "root", outcome: str = "failure",
-       surface: str = "ssh") -> Event:
+def ev(
+    t: float,
+    ip: str = "203.0.113.10",
+    user: str = "root",
+    outcome: str = "failure",
+    surface: str = "ssh",
+) -> Event:
     exists = user in VALID
     if outcome == "failure" and not exists:
         outcome = "invalid_user"
@@ -51,6 +56,7 @@ def fired(detections) -> set[str]:
 
 # ----- scenarios (same IDs as the design doc) -----
 
+
 def s1_fast_ssh_bruteforce(ip="203.0.113.10"):
     """Hydra: 8 usernames x 8 passwords, ~10 attempts/second."""
     users = ["root", "admin", "test", "oracle", "ubuntu", "alice", "guest", "postgres"]
@@ -69,11 +75,7 @@ def s2_slow_spray(ip="198.51.100.20"):
 
 def s3_distributed(target="carol"):
     """10 IPs, 3 tries each on one account, spread over 5 minutes."""
-    return [
-        ev(n * 30 + k * 5, f"192.0.2.{n + 1}", target)
-        for n in range(10)
-        for k in range(3)
-    ]
+    return [ev(n * 30 + k * 5, f"192.0.2.{n + 1}", target) for n in range(10) for k in range(3)]
 
 
 def s4_credential_stuffing(ip="198.51.100.40"):

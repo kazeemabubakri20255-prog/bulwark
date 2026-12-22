@@ -1,7 +1,4 @@
-"""The shipped rule files load, and broken rule files are rejected clearly."""
-
 import pytest
-
 from bulwark_engine.rules import RuleError, load_rule, load_rules, parse_duration
 from helpers import RULES_DIR
 
@@ -13,13 +10,24 @@ def test_all_rules_load():
         assert r.attack.startswith("T") and 0 < r.base_score <= 100 and r.description
 
 
-@pytest.mark.parametrize("text,seconds", [("60s", 60), ("10m", 600), ("1h", 3600), ("500ms", 0.5), (30, 30)])
+@pytest.mark.parametrize(
+    "text,seconds", [("60s", 60), ("10m", 600), ("1h", 3600), ("500ms", 0.5), (30, 30)]
+)
 def test_durations(text, seconds):
     assert parse_duration(text) == seconds
 
 
-GOOD = {"id": "X1", "name": "x", "attack": "T1110", "type": "count", "key": "src_ip",
-        "window": "1m", "cooldown": "1m", "base_score": 10, "threshold": 3}
+GOOD = {
+    "id": "X1",
+    "name": "x",
+    "attack": "T1110",
+    "type": "count",
+    "key": "src_ip",
+    "window": "1m",
+    "cooldown": "1m",
+    "base_score": 10,
+    "threshold": 3,
+}
 
 
 @pytest.mark.parametrize(

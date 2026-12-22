@@ -1,10 +1,4 @@
-"""Scorer service: bulwark:detections in, bulwark:decisions out.
-
-For each detection it enriches the source IP, looks up other recent rules
-for that IP and whether the targeted user has logged in cleanly from it,
-then scores. Restart-safe like the engine: consumer group plus a warm-up
-that rebuilds the last hour of per-IP rule history.
-"""
+"""bulwark:detections -> enrich + score -> bulwark:decisions"""
 
 from __future__ import annotations
 
@@ -38,13 +32,15 @@ def _parse_ts(value: str) -> float:
 
 
 class Scorer:
-    def __init__(self, r: redis.Redis, enricher: Enricher, cfg: ScoringConfig, consumer: str) -> None:
+    def __init__(
+        self, r: redis.Redis, enricher: Enricher, cfg: ScoringConfig, consumer: str
+    ) -> None:
         self.r = r
         self.enricher = enricher
         self.cfg = cfg
         self.consumer = consumer
         self.running = True
-        # src_ip -> rule_id -> event time it last fired
+        # src_ip -> {rule_id: last fired}
         self.history: dict[str, dict[str, float]] = defaultdict(dict)
 
     def remember(self, det: dict) -> None:
@@ -73,7 +69,7 @@ class Scorer:
     def intel_for(self, det: dict) -> IpIntel:
         if det["key_field"] == "src_ip":
             return self.enricher.enrich(det["key_value"])
-        # Account-keyed (e.g. distributed attack): describe the worst source IP.
+        # account-keyed (R4, R6 per user): use the worst source IP
         candidates = [self.enricher.enrich(ip) for ip in det.get("src_ips", [])[:20]]
         if not candidates:
             return IpIntel(ip="0.0.0.0", scope="private")
@@ -90,8 +86,6 @@ class Scorer:
         decision = score_detection(det, ctx, self.cfg, decision_id=new_ulid())
         self.remember(det)
         return decision
-
-    # ---------- Redis plumbing ----------
 
     def ensure_group(self) -> None:
         try:
@@ -110,7 +104,9 @@ class Scorer:
                 log.exception("could not score %s", entry_id)
                 pipe.xack(STREAM_IN, GROUP, entry_id)
                 continue
-            pipe.xadd(STREAM_OUT, {"decision": decision.to_json()}, maxlen=100_000, approximate=True)
+            pipe.xadd(
+                STREAM_OUT, {"decision": decision.to_json()}, maxlen=100_000, approximate=True
+            )
             log.info("DECISION %s", decision.summary)
             pipe.xack(STREAM_IN, GROUP, entry_id)
         pipe.execute()
@@ -124,8 +120,6 @@ class Scorer:
         return (0, 0)
 
     def start(self) -> None:
-        """Rebuild the last hour of per-IP rule history from detections already
-        handed to the scorer, then finish any left unacknowledged by a crash."""
         self.ensure_group()
         upto = self.last_delivered()
         start = f"{int((time.time() - self.cfg.correlation_window_s) * 1000)}-0"
@@ -139,7 +133,9 @@ class Scorer:
             if entry_id not in pending_ids:
                 self.remember(json.loads(fields["detection"]))
                 rebuilt += 1
-        log.info("warm-up: rule history from %d recent detections, %d pending", rebuilt, len(pending_ids))
+        log.info(
+            "warm-up: rule history from %d recent detections, %d pending", rebuilt, len(pending_ids)
+        )
         for _, entries in pending or []:
             self.handle(entries)
 
@@ -170,14 +166,20 @@ def build_enricher(r: redis.Redis | None) -> Enricher:
 
 
 def main() -> None:
-    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
-                        format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.basicConfig(
+        level=os.environ.get("LOG_LEVEL", "INFO"),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
     r = redis.from_url(os.environ.get("REDIS_URL", "redis://redis:6379/0"), decode_responses=True)
     cfg = ScoringConfig.load(os.environ.get("SCORING_CONFIG", "/etc/bulwark/scoring.yaml"))
     enricher = build_enricher(r)
-    log.info("enrichment: intel file=%s, abuseipdb=%s, tor list=%d IPs, allowlist=%d ranges",
-             bool(enricher.intel_file.entries), enricher.abuseipdb is not None,
-             len(enricher.tor.ips), len(enricher.allowlist.nets))
+    log.info(
+        "enrichment: intel file=%s, abuseipdb=%s, tor list=%d IPs, allowlist=%d ranges",
+        bool(enricher.intel_file.entries),
+        enricher.abuseipdb is not None,
+        len(enricher.tor.ips),
+        len(enricher.allowlist.nets),
+    )
     scorer = Scorer(r, enricher, cfg, consumer=os.environ.get("CONSUMER", socket.gethostname()))
     signal.signal(signal.SIGTERM, scorer.stop)
     signal.signal(signal.SIGINT, scorer.stop)
