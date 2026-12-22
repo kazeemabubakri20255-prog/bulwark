@@ -1,4 +1,3 @@
-# SSH target: real OpenSSH writing real auth logs.
 FROM debian:bookworm-slim
 
 RUN apt-get update \

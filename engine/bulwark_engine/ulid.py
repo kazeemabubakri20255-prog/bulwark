@@ -1,4 +1,4 @@
-"""Minimal ULID generator: 26 characters, sortable by creation time."""
+"""ULIDs: 26 chars, sort by creation time."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def _encode(value: int, length: int) -> str:
 
 
 def new_ulid(now_ms: int | None = None) -> str:
-    """Monotonic within one process: IDs made in the same millisecond still sort in order."""
+    # monotonic within the same millisecond
     global _last_ms, _last_rand
     with _lock:
         ms = int(time.time() * 1000) if now_ms is None else now_ms

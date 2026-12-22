@@ -1,13 +1,4 @@
-"""Who is behind an IP? Answers from (in order):
-
-1. the allowlist (never block these),
-2. a local intel file (offline; CIDR -> reputation, ASN, hosting, NAT),
-3. AbuseIPDB, only if ABUSEIPDB_API_KEY is set (cached 24 h in Redis),
-4. a Tor exit list file, if present.
-
-Missing sources are skipped, never fatal: a lookup that fails just means
-fewer points, and the reason list shows which sources answered.
-"""
+"""IP enrichment: allowlist, intel file, AbuseIPDB (optional), Tor list (optional)."""
 
 from __future__ import annotations
 
@@ -40,7 +31,11 @@ class IpIntel:
     sources: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        return {k: v for k, v in asdict(self).items() if v not in (None, [], False) or k in ("ip", "scope")}
+        return {
+            k: v
+            for k, v in asdict(self).items()
+            if v not in (None, [], False) or k in ("ip", "scope")
+        }
 
 
 def _net(cidr: str):
@@ -57,15 +52,17 @@ class Allowlist:
 
 
 class IntelFile:
-    """CIDR-keyed facts. The most specific matching entry wins."""
+    # most specific CIDR wins
 
     def __init__(self, entries: list[dict]) -> None:
         self.entries = sorted(
-            ((_net(e["cidr"]), e) for e in entries), key=lambda pair: pair[0].prefixlen, reverse=True
+            ((_net(e["cidr"]), e) for e in entries),
+            key=lambda pair: pair[0].prefixlen,
+            reverse=True,
         )
 
     @classmethod
-    def load(cls, path: str | Path | None) -> "IntelFile":
+    def load(cls, path: str | Path | None) -> IntelFile:
         if not path or not Path(path).exists():
             return cls([])
         data = yaml.safe_load(Path(path).read_text()) or {}
@@ -92,7 +89,7 @@ class TorExitList:
         self.ips = ips
 
     @classmethod
-    def load(cls, path: str | Path | None) -> "TorExitList":
+    def load(cls, path: str | Path | None) -> TorExitList:
         if not path or not Path(path).exists():
             return cls(set())
         lines = Path(path).read_text().split()
@@ -105,7 +102,7 @@ class TorExitList:
 
 
 class AbuseIPDB:
-    """https://www.abuseipdb.com/ (free tier: 1,000 checks/day). Cached 24 h."""
+    # free tier is 1000 checks/day, hence the 24h cache
 
     URL = "https://api.abuseipdb.com/api/v2/check"
     HOSTING_TYPES = ("Data Center", "Web Hosting", "Transit")
@@ -134,7 +131,7 @@ class AbuseIPDB:
         if data is None:
             try:
                 data = self._fetch(intel.ip)
-            except Exception as exc:  # network, quota, bad key: score without it
+            except Exception as exc:
                 log.warning("AbuseIPDB lookup failed for %s: %s", intel.ip, exc)
                 return
             if self.cache is not None:
@@ -149,8 +146,13 @@ class AbuseIPDB:
 
 
 class Enricher:
-    def __init__(self, allowlist: Allowlist, intel_file: IntelFile, abuseipdb: AbuseIPDB | None = None,
-                 tor: TorExitList | None = None) -> None:
+    def __init__(
+        self,
+        allowlist: Allowlist,
+        intel_file: IntelFile,
+        abuseipdb: AbuseIPDB | None = None,
+        tor: TorExitList | None = None,
+    ) -> None:
         self.allowlist = allowlist
         self.intel_file = intel_file
         self.abuseipdb = abuseipdb
@@ -169,7 +171,7 @@ class Enricher:
             intel.sources.append("allowlist")
         elif not addr.is_global:
             intel.scope = "private"
-        # The intel file covers private ranges too (labs, office NATs, VPNs).
+        # applied to private IPs too: office NATs, VPNs, the lab
         self.intel_file.apply(intel)
         if intel.scope == "public":
             if self.abuseipdb is not None:

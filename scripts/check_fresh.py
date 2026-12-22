@@ -7,7 +7,6 @@ window would therefore (correctly) see fewer detections.
 
 import json
 import sys
-from datetime import datetime
 
 import redis
 

@@ -1,17 +1,13 @@
-"""A Detection: one rule firing for one key, with the evidence behind it."""
-
 from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 def iso(ts: float) -> str:
     return (
-        datetime.fromtimestamp(ts, tz=timezone.utc)
-        .isoformat(timespec="milliseconds")
-        .replace("+00:00", "Z")
+        datetime.fromtimestamp(ts, tz=UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     )
 
 
@@ -27,12 +23,12 @@ class Detection:
     window_s: float
     first_seen: float
     last_seen: float
-    matched: int  # events that matched the rule in the window
-    distinct: int | None = None  # distinct values, for distinct rules
-    success_ratio: float = 0.0  # successes / all attempts for this key in the window
-    invalid_ratio: float = 0.0  # share of matched attempts on usernames that do not exist
-    rate_per_s: float = 0.0  # matched attempts per second over their time span
-    gap_cv: float | None = None  # spread of gaps between attempts (low = machine-like)
+    matched: int
+    distinct: int | None = None
+    success_ratio: float = 0.0
+    invalid_ratio: float = 0.0
+    rate_per_s: float = 0.0
+    gap_cv: float | None = None
     surfaces: list[str] = field(default_factory=list)
     src_ips: list[str] = field(default_factory=list)
     usernames: list[str] = field(default_factory=list)

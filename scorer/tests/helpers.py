@@ -9,8 +9,14 @@ CFG = ScoringConfig.load(ROOT / "scorer" / "config" / "scoring.yaml")
 _n = 0
 
 
-def det(rule_id="R1", rule_name="fast-bruteforce", base=40, key_field="src_ip",
-        key_value="203.0.113.10", **kw):
+def det(
+    rule_id="R1",
+    rule_name="fast-bruteforce",
+    base=40,
+    key_field="src_ip",
+    key_value="203.0.113.10",
+    **kw,
+):
     global _n
     _n += 1
     d = {
@@ -39,6 +45,9 @@ def intel(ip="203.0.113.10", **kw):
 
 
 def score(d, i=None, others=(), known_good=False, cfg=CFG):
-    ctx = Context(intel=i or intel(d["key_value"] if d["key_field"] == "src_ip" else "0.0.0.0"),
-                  other_rules_recent=set(others), known_good=known_good)
+    ctx = Context(
+        intel=i or intel(d["key_value"] if d["key_field"] == "src_ip" else "0.0.0.0"),
+        other_rules_recent=set(others),
+        known_good=known_good,
+    )
     return score_detection(d, ctx, cfg, decision_id="x")

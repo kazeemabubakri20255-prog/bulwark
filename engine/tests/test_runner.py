@@ -1,11 +1,9 @@
-"""Runner against a real Redis. Skipped unless BULWARK_TEST_REDIS is set,
-e.g. BULWARK_TEST_REDIS=redis://localhost:6379/15 (CI provides one)."""
+# needs BULWARK_TEST_REDIS, e.g. redis://localhost:6379/15
 
 import json
 import os
 
 import pytest
-
 from bulwark_engine.engine import DetectionEngine
 from bulwark_engine.rules import load_rules
 from bulwark_engine.runner import GROUP, STREAM_IN, STREAM_OUT, Runner
@@ -27,15 +25,29 @@ def r():
 
 def push(r, events):
     for e in events:
-        r.xadd(STREAM_IN, {"event": json.dumps({
-            "event_id": e.event_id, "ts": _iso(e.ts), "surface": e.surface, "src_ip": e.src_ip,
-            "username": e.username, "user_exists": e.user_exists, "outcome": e.outcome,
-            "method": "password", "target_host": e.target_host,
-        })})
+        r.xadd(
+            STREAM_IN,
+            {
+                "event": json.dumps(
+                    {
+                        "event_id": e.event_id,
+                        "ts": _iso(e.ts),
+                        "surface": e.surface,
+                        "src_ip": e.src_ip,
+                        "username": e.username,
+                        "user_exists": e.user_exists,
+                        "outcome": e.outcome,
+                        "method": "password",
+                        "target_host": e.target_host,
+                    }
+                )
+            },
+        )
 
 
 def _iso(ts):
     from bulwark_engine.detection import iso
+
     return iso(ts)
 
 

@@ -60,18 +60,24 @@ def main() -> int:
 
     wrong_ip = {e["src_ip"] for e in events if e["src_ip"] != attacker_ip}
     if wrong_ip:
-        failures.append(f"events with unexpected source IPs {sorted(wrong_ip)} (want {attacker_ip})")
+        failures.append(
+            f"events with unexpected source IPs {sorted(wrong_ip)} (want {attacker_ip})"
+        )
 
     live = [e for e in events if not e["username"].startswith(RESILIENCE_PREFIX)]
     if live:
         lat = sorted(ulid_seconds(e["event_id"]) - e["_ts"] for e in live)
         p95 = lat[max(0, int(len(lat) * 0.95) - 1)]
-        print(f"\nlog line -> stored: median {statistics.median(lat):.2f}s, p95 {p95:.2f}s, max {lat[-1]:.2f}s")
+        print(
+            f"\nlog line -> stored: median {statistics.median(lat):.2f}s, p95 {p95:.2f}s, max {lat[-1]:.2f}s"
+        )
         if p95 > LATENCY_P95_LIMIT_S:
             failures.append(f"p95 latency {p95:.2f}s is over {LATENCY_P95_LIMIT_S}s")
 
     resilience = [e for e in events if e["username"].startswith(RESILIENCE_PREFIX)]
-    print(f"sent while collector was down: {len(resilience)}/{RESILIENCE_COUNT} arrived after restart")
+    print(
+        f"sent while collector was down: {len(resilience)}/{RESILIENCE_COUNT} arrived after restart"
+    )
     if len(resilience) != RESILIENCE_COUNT:
         failures.append(f"resilience: {len(resilience)} of {RESILIENCE_COUNT} events arrived")
 

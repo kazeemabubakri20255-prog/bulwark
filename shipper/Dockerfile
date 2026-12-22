@@ -1,7 +1,4 @@
-# Log shipper: tails the targets' auth logs with inotify (instant) and
-# forwards each line to the collector over TCP. Offsets are saved to disk,
-# and a disk-assisted queue holds lines while the collector is down, so
-# nothing is lost across restarts.
+# rsyslog: tails auth logs (inotify) and forwards lines to the collector, see docs/adr/0001
 FROM debian:bookworm-slim
 
 RUN apt-get update \

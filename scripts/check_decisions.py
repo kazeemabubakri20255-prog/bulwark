@@ -33,8 +33,13 @@ def main() -> int:
     since = float(sys.argv[1])
     ips = {k: v.split(",") for k, v in (a.split("=", 1) for a in sys.argv[2:])}
     r = redis.Redis(host="redis", decode_responses=True)
-    decs = [json.loads(f["decision"]) for _, f in r.xrange("bulwark:decisions", min=f"{int(since * 1000)}-0")]
-    events = [json.loads(f["event"]) for _, f in r.xrange("bulwark:auth", min=f"{int(since * 1000)}-0")]
+    decs = [
+        json.loads(f["decision"])
+        for _, f in r.xrange("bulwark:decisions", min=f"{int(since * 1000)}-0")
+    ]
+    events = [
+        json.loads(f["event"]) for _, f in r.xrange("bulwark:auth", min=f"{int(since * 1000)}-0")
+    ]
 
     def first_event(ip):
         t = [ts(e["ts"]) for e in events if e["src_ip"] == ip]
@@ -49,13 +54,27 @@ def main() -> int:
             return
         top = max(mine, key=lambda d: d["score"])
         verdicts = {d["verdict"] for d in mine}
-        verdict = "block" if "block" in verdicts else ("escalate" if "escalate" in verdicts else top["verdict"])
-        acts = sorted({f"{a['type']}" + (f"({a['target']})" if a["type"] == "lock_account" else "") for d in mine for a in d["actions"]})
+        verdict = (
+            "block"
+            if "block" in verdicts
+            else ("escalate" if "escalate" in verdicts else top["verdict"])
+        )
+        acts = sorted(
+            {
+                f"{a['type']}" + (f"({a['target']})" if a["type"] == "lock_account" else "")
+                for d in mine
+                for a in d["actions"]
+            }
+        )
         blocks = [ulid_s(d["decision_id"]) for d in mine if d["verdict"] == "block"]
         fe = first_event(mine[0]["key_value"]) if mine[0]["key_field"] == "src_ip" else None
         ttb = f"{min(blocks) - fe:.1f}s" if blocks and fe else "-"
         print(f"{name:<9}{verdict:<10}{top['score']:>9}  {', '.join(acts):<44}{ttb:>13}")
-        first_block = min((d for d in mine if d["verdict"] == "block"), key=lambda d: d["decision_id"], default=top)
+        first_block = min(
+            (d for d in mine if d["verdict"] == "block"),
+            key=lambda d: d["decision_id"],
+            default=top,
+        )
         return verdict, acts, (min(blocks) - fe) if blocks and fe else None, first_block
 
     tops = {}
@@ -100,7 +119,9 @@ def main() -> int:
         for f in failures:
             print(f"  - {f}")
         return 1
-    print("\nPASS: attacks blocked with reasons, distributed attack escalated, normal users untouched")
+    print(
+        "\nPASS: attacks blocked with reasons, distributed attack escalated, normal users untouched"
+    )
     return 0
 
 

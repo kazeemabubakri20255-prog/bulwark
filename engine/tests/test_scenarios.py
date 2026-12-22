@@ -1,8 +1,6 @@
-"""Phase 2 gate, offline: each scenario fires the rules it should, and the
-benign scenarios fire nothing that could get anyone blocked."""
+# Scenarios S1-S8 from the design doc, run offline.
 
 import pytest
-
 from helpers import (
     fired,
     run,
@@ -57,8 +55,12 @@ def test_attacks_mixed_with_benign_traffic():
     """Run everything at once: attacks are still caught, benign IPs stay clean."""
     benign_ips = {"100.64.1.5", "100.64.9.9"}
     events = (
-        s1_fast_ssh_bruteforce() + s3_distributed() + s4_credential_stuffing()
-        + s5_bruteforce_then_success() + s6_typo_user() + s7_office_nat()
+        s1_fast_ssh_bruteforce()
+        + s3_distributed()
+        + s4_credential_stuffing()
+        + s5_bruteforce_then_success()
+        + s6_typo_user()
+        + s7_office_nat()
     )
     dets = run(events)
     assert {"R1", "R3", "R4", "R5", "R6", "R7"} <= fired(dets)

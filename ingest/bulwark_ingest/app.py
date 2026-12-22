@@ -1,10 +1,7 @@
-"""Ingest: the schema gate between the collector and the rest of Bulwark.
+"""Validates AuthEvents from the collector and appends them to bulwark:auth.
 
-Vector POSTs newline-delimited JSON. Each line is validated as an AuthEvent,
-stamped with a ULID and appended to the Redis stream `bulwark:auth`.
-Lines that fail validation go to `bulwark:deadletter` instead of being lost,
-and the request still returns 200 so the collector does not retry bad data
-forever. Only a storage failure returns 5xx (the collector then retries).
+Invalid lines go to bulwark:deadletter and still get a 200, otherwise Vector
+would retry them forever. Only storage errors return 5xx. See docs/adr/0002.
 """
 
 from __future__ import annotations
@@ -36,7 +33,7 @@ class Counters:
 
 
 def split_body(body: bytes) -> list[str]:
-    """Accepts NDJSON or a JSON array of objects."""
+    # NDJSON or a JSON array
     text = body.decode("utf-8", errors="replace").strip()
     if not text:
         return []
@@ -115,7 +112,7 @@ def create_app(sink: EventSink | None = None, token: str | None = None) -> FastA
 
         try:
             await store.publish(good)
-        except Exception as exc:  # storage down: let the collector retry the batch
+        except Exception as exc:  # 503 makes vector retry the batch
             log.exception("publish failed")
             raise HTTPException(status_code=503, detail="event store unavailable") from exc
 

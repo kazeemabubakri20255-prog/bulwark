@@ -1,16 +1,6 @@
-"""Detection rules, loaded from YAML (engine/rules/*.yaml).
+"""Rule definitions loaded from engine/rules/*.yaml.
 
-Three rule types cover R1-R7:
-
-- count:    N matching events for one key inside the window
-            (R1 fast brute force, R2 slow brute force)
-- distinct: N distinct values of a field for one key inside the window
-            (R3 spray, R4 distributed, R5 stuffing, R7 enumeration)
-- sequence: a success that follows a burst of failures
-            (R6 login after attack)
-
-Each rule only *evaluates* a window; the engine owns the windows,
-cooldowns and IDs.
+Types: count (R1, R2), distinct (R3, R4, R5, R7), sequence (R6).
 """
 
 from __future__ import annotations
@@ -45,12 +35,10 @@ def parse_duration(value: Any) -> float:
 
 @dataclass(frozen=True)
 class Match:
-    """Field -> allowed values. Empty = matches everything."""
-
     conditions: dict[str, frozenset]
 
     @classmethod
-    def parse(cls, raw: dict | None, where: str) -> "Match":
+    def parse(cls, raw: dict | None, where: str) -> Match:
         raw = raw or {}
         conds = {}
         for name, allowed in raw.items():
@@ -66,8 +54,6 @@ class Match:
 
 @dataclass(frozen=True)
 class Verdict:
-    """What a rule saw when it fired."""
-
     matched: list[Event]
     distinct: int | None = None
     summary: str = ""
@@ -83,7 +69,7 @@ class Rule:
     window_s: float
     cooldown_s: float
     base_score: int
-    keys: list[dict]  # [{"key": "src_ip", ...per-key options}]
+    keys: list[dict]
     match: Match
     threshold: int = 0
     distinct_field: str | None = None
@@ -93,16 +79,17 @@ class Rule:
     source: str = ""
     extra: dict = field(default_factory=dict)
 
-    # ---------- evaluation (window = all events for this key, oldest first) ----------
-
     def success_ratio(self, window: list[Event]) -> float:
         if not window:
             return 0.0
         return sum(1 for e in window if e.outcome == "success") / len(window)
 
     def evaluate(self, key_spec: dict, window: list[Event], newest: Event) -> Verdict | None:
-        if self.max_success_ratio is not None and self.success_ratio(window) > self.max_success_ratio:
-            return None  # mostly successful logins: looks like real users, not an attack
+        if (
+            self.max_success_ratio is not None
+            and self.success_ratio(window) > self.max_success_ratio
+        ):
+            return None  # mostly real users, e.g. an office NAT
         if self.type == "count":
             return self._count(window)
         if self.type == "distinct":

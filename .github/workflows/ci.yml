@@ -9,6 +9,17 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.8
+      - run: ruff check .
+      - run: ruff format --check .
+
   unit:
     name: Unit tests (ingest, engine, scorer, web target)
     runs-on: ubuntu-24.04
@@ -56,7 +67,7 @@ jobs:
   smoke:
     name: Lab gates (pipeline, detection, scoring)
     runs-on: ubuntu-24.04
-    needs: [unit, collector]
+    needs: [lint, unit, collector]
     steps:
       - uses: actions/checkout@v5
       - name: Docker version

@@ -1,4 +1,4 @@
-"""Watch detections live:  python -m bulwark_engine.tail   (make detections)"""
+"""make detections"""
 
 from __future__ import annotations
 

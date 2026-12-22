@@ -1,15 +1,10 @@
-"""Event-time sliding windows, one per key (an IP, a username...).
-
-Windows run on *event* time, not wall-clock time. That makes detection
-deterministic: replaying the same events always gives the same detections,
-which is what lets the tests (and a restarted engine) be trusted.
-"""
+"""Per-key sliding windows on event time (see docs/adr/0003)."""
 
 from __future__ import annotations
 
 from bisect import insort
 from collections import defaultdict
-from typing import Iterator
+from collections.abc import Iterator
 
 from .events import Event
 
@@ -21,7 +16,6 @@ class KeyedWindows:
 
     def add(self, key: str, event: Event) -> None:
         bucket = self._by_key[key]
-        # Kept sorted by time, so a slightly late event lands in its place.
         insort(bucket, (event.ts, event.event_id, event))
         self._evict(key)
 
@@ -43,8 +37,9 @@ class KeyedWindows:
         return iter(list(self._by_key))
 
     def expire_idle(self, now_event_ts: float) -> int:
-        """Forget keys whose newest event fell out of the window (keeps memory flat)."""
-        stale = [k for k, b in self._by_key.items() if not b or b[-1][0] < now_event_ts - self.width_s]
+        stale = [
+            k for k, b in self._by_key.items() if not b or b[-1][0] < now_event_ts - self.width_s
+        ]
         for k in stale:
             del self._by_key[k]
         return len(stale)

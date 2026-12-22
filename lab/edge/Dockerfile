@@ -1,6 +1,3 @@
-# Edge gateway: the only path from the "outside" network to the targets.
-# Bulwark's responder (Phase 4) bans attackers here by adding their IPs to
-# an nftables set with a timeout, so bans expire even if Bulwark is down.
 FROM debian:bookworm-slim
 
 RUN apt-get update \

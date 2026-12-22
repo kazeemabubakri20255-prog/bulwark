@@ -18,10 +18,17 @@ def test_allowlist_wins():
 
 
 def test_most_specific_intel_entry_wins():
-    e = make(entries=[
-        {"cidr": "203.0.113.0/24", "abuse_confidence": 10, "label": "wide"},
-        {"cidr": "203.0.113.128/25", "abuse_confidence": 90, "hosting": True, "label": "narrow"},
-    ])
+    e = make(
+        entries=[
+            {"cidr": "203.0.113.0/24", "abuse_confidence": 10, "label": "wide"},
+            {
+                "cidr": "203.0.113.128/25",
+                "abuse_confidence": 90,
+                "hosting": True,
+                "label": "narrow",
+            },
+        ]
+    )
     assert e.enrich("203.0.113.200").label == "narrow"
     assert e.enrich("203.0.113.200").abuse_confidence == 90
     assert e.enrich("203.0.113.5").label == "wide"
@@ -48,8 +55,13 @@ def test_abuseipdb_parsed_and_cached():
 
     def fetch(ip):
         calls.append(ip)
-        return {"abuseConfidenceScore": 97, "isTor": False, "usageType": "Data Center/Web Hosting/Transit",
-                "countryCode": "DE", "isp": "Example Hosting GmbH"}
+        return {
+            "abuseConfidenceScore": 97,
+            "isTor": False,
+            "usageType": "Data Center/Web Hosting/Transit",
+            "countryCode": "DE",
+            "isp": "Example Hosting GmbH",
+        }
 
     cache = FakeCache()
     e = make(abuse=AbuseIPDB("k", cache=cache, fetch=fetch))

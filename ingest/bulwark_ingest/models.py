@@ -1,13 +1,9 @@
-"""AuthEvent: the one shape every Bulwark component agrees on.
-
-Mirrors schemas/auth_event.schema.json. tests/test_schema_parity.py fails
-if the two drift apart.
-"""
+# Must match schemas/auth_event.schema.json (checked by test_schema_parity.py).
 
 from __future__ import annotations
 
 import ipaddress
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
@@ -39,17 +35,16 @@ class AuthEvent(BaseModel):
     def _utc(cls, value: datetime) -> datetime:
         if value.tzinfo is None:
             raise ValueError("ts must include a timezone (use UTC, e.g. 2026-12-22T10:00:00.000Z)")
-        return value.astimezone(timezone.utc)
+        return value.astimezone(UTC)
 
     @field_validator("src_ip")
     @classmethod
     def _ip(cls, value: str) -> str:
-        # Normalises the text form too (e.g. IPv6 compression).
         return str(ipaddress.ip_address(value))
 
     @field_serializer("ts")
     def _ts_out(self, value: datetime) -> str:
         return value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
-    def with_id(self, event_id: str) -> "AuthEvent":
+    def with_id(self, event_id: str) -> AuthEvent:
         return self.model_copy(update={"event_id": event_id})
