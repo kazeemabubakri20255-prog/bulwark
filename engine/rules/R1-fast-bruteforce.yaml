@@ -1,0 +1,14 @@
+id: R1
+name: fast-bruteforce
+description: >
+  Many failed logins from one IP in a short burst: a tool like Hydra
+  guessing passwords as fast as the server allows.
+attack: T1110.001
+type: count
+key: src_ip
+match:
+  outcome: [failure, invalid_user]
+window: 60s
+threshold: 10
+cooldown: 5m
+base_score: 40

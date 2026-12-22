@@ -90,7 +90,7 @@ Bulwark is eight small services. Only the responder holds network privileges, wh
 | Component | Responsibility | Tech |
 | --- | --- | --- |
 | Collector | An rsyslog shipper tails sshd and web auth logs with inotify and pushes each line over TCP; Vector parses each line into one common AuthEvent; an ingest service checks it against the schema and appends it to the Redis stream bulwark:auth | rsyslog (imfile), Vector (VRL, unit-tested), FastAPI ingest, Redis Streams |
-| Detection engine | Keeps sliding time windows per IP, user and ASN; evaluates rules; emits Detections with a cooldown so the same attack is not reported twice | Python 3.12 asyncio, Redis sorted sets |
+| Detection engine | Keeps sliding time windows per IP, user and ASN; evaluates rules; emits Detections with a cooldown so the same attack is not reported twice | Python 3.12; in-memory event-time windows, rebuilt from the Redis stream on restart |
 | Enrichment | Adds IP reputation, country, ASN and hosting flag, Tor exit status, whether usernames exist, allowlist membership; caches results for 24 h | Python; AbuseIPDB free tier, MaxMind GeoLite2, Tor exit list |
 | Triage scorer | Turns a Detection plus enrichment into a 0–100 score, a list of reasons and a verdict | Python; weights in YAML |
 | Responder | Adds IPs to an nftables set with a timeout; locks accounts through the target’s admin hook; supports dry-run | Go, single static binary with NET\_ADMIN only |
@@ -102,17 +102,19 @@ Phase 1 changed the collector in two ways. Vector’s file source checks a quiet
 
 ## Detection rules
 
-Seven rules ship in v1. Each one lives in its own YAML file, so thresholds can be tuned without touching code. The defaults below are starting points, to be tuned after the first evaluation run.
+Seven rules ship in v1, built and tested in Phase 2. Each one lives in its own YAML file, so thresholds can be tuned without touching code. The defaults below are starting points, to be tuned after the first evaluation run.
 
 | ID | Rule | Default logic | ATT&CK |
 | --- | --- | --- | --- |
 | R1 | Fast brute force | 10 or more failures from one IP within 60 s | T1110.001 |
 | R2 | Slow brute force | 30 or more failures from one IP within 1 h | T1110.001 |
-| R3 | Password spray | One IP fails on 5 or more distinct usernames within 10 min | T1110.003 |
+| R3 | Password spray | One IP fails on 5 or more distinct usernames within 10 min, unless over 20% of that IP’s attempts succeed | T1110.003 |
 | R4 | Distributed attack | One username fails from 5 or more IPs within 10 min | T1110.001 |
-| R5 | Credential stuffing | 10 or more distinct valid usernames fail from one IP or ASN within 10 min, at most 2 tries each | T1110.004 |
-| R6 | Login after attack | A success within 15 min after 5 or more failures for the same IP or user | T1078 |
+| R5 | Credential stuffing | 10 or more distinct valid usernames fail from one IP within 10 min, at most 2 tries each, unless over 20% succeed (per-ASN grouping comes with enrichment in Phase 3) | T1110.004 |
+| R6 | Login after attack | A success within 15 min after 8 or more failures from the same IP, or after 8 or more failures on the same account from at least 3 IPs | T1078 |
 | R7 | Username enumeration | 5 or more invalid usernames from one IP within 10 min (supporting signal) | T1589 (closest fit) |
+
+Phase 2 tuned three rules against the benign scenarios. R6 needs 8 failures, not 5, so a user who mistypes 5 times and then logs in fires nothing. R3 and R5 ignore an IP whose attempts mostly succeed, which keeps an office behind one NAT IP quiet. A script retrying an old password (S8) still fires R2, whose base score of 30 keeps it at log only.
 
 Rule file example:
 
@@ -305,7 +307,7 @@ Every phase lands on GitHub as its own pull request, committed under your name o
 ## Open questions for review
 
 - [ ] AbuseIPDB: sign up for a free API key, or start with an offline reputation file and add the API later?
-- [ ] Responder language: keep Go for the privilege-isolated binary, or use Python everywhere for simplicity?
+- [ ] Responder language: decided 22 Dec 2026. Go for the responder (long-running privileged daemon, single static binary on the firewall host); Python for detection, enrichment, scoring and reporting.
 - [ ] SSH account lock: is `usermod -L` plus killing sessions on target-ssh enough for v1?
 - [ ] Dashboard design references: pick 2–3 real SOC dashboards before Phase 5.
 - [ ] Telegram: create a bot through BotFather and a private alerts chat.

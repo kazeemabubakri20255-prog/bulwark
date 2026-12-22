@@ -1,0 +1,15 @@
+id: R4
+name: distributed-attack
+description: >
+  One account failing from many different IPs: a botnet spreading its
+  guesses so no single IP trips the per-IP rules.
+attack: T1110.001
+type: distinct
+key: username
+distinct: src_ip
+match:
+  outcome: [failure, invalid_user]
+window: 10m
+threshold: 5
+cooldown: 10m
+base_score: 35
