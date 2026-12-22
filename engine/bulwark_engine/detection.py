@@ -30,6 +30,9 @@ class Detection:
     matched: int  # events that matched the rule in the window
     distinct: int | None = None  # distinct values, for distinct rules
     success_ratio: float = 0.0  # successes / all attempts for this key in the window
+    invalid_ratio: float = 0.0  # share of matched attempts on usernames that do not exist
+    rate_per_s: float = 0.0  # matched attempts per second over their time span
+    gap_cv: float | None = None  # spread of gaps between attempts (low = machine-like)
     surfaces: list[str] = field(default_factory=list)
     src_ips: list[str] = field(default_factory=list)
     usernames: list[str] = field(default_factory=list)
@@ -41,6 +44,9 @@ class Detection:
         d["first_seen"] = iso(self.first_seen)
         d["last_seen"] = iso(self.last_seen)
         d["success_ratio"] = round(self.success_ratio, 3)
+        d["invalid_ratio"] = round(self.invalid_ratio, 3)
+        d["rate_per_s"] = round(self.rate_per_s, 3)
+        d["gap_cv"] = None if self.gap_cv is None else round(self.gap_cv, 3)
         return d
 
     def to_json(self) -> str:

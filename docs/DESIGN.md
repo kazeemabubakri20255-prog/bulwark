@@ -56,6 +56,8 @@ Username enumeration (many invalid usernames) is tracked as a supporting signal,
 - Health checks and monitoring probes.
 - Admin or CI traffic from known internal ranges, including load tests.
 
+  In the lab, normal users sit on their own office network (172.33.0.0/24), so their IPs never mix with the attacker boxes. A simulated intel file gives the attacker network a bad VPS reputation and the office network a shared-NAT home-ISP profile; see docs/adr/0004 in the repo.
+
 ## Architecture
 
 Logs flow down the right side, decisions come back along the bottom, and only the responder reaches back to the edge firewall.
@@ -91,7 +93,7 @@ Bulwark is eight small services. Only the responder holds network privileges, wh
 | --- | --- | --- |
 | Collector | An rsyslog shipper tails sshd and web auth logs with inotify and pushes each line over TCP; Vector parses each line into one common AuthEvent; an ingest service checks it against the schema and appends it to the Redis stream bulwark:auth | rsyslog (imfile), Vector (VRL, unit-tested), FastAPI ingest, Redis Streams |
 | Detection engine | Keeps sliding time windows per IP, user and ASN; evaluates rules; emits Detections with a cooldown so the same attack is not reported twice | Python 3.12; in-memory event-time windows, rebuilt from the Redis stream on restart |
-| Enrichment | Adds IP reputation, country, ASN and hosting flag, Tor exit status, whether usernames exist, allowlist membership; caches results for 24 h | Python; AbuseIPDB free tier, MaxMind GeoLite2, Tor exit list |
+| Enrichment | Adds allowlist membership, then facts from a local intel file (CIDR to reputation, ASN, hosting, shared NAT), then AbuseIPDB reputation, hosting and Tor flags when an API key is set (cached 24 h), then a Tor exit list file | Python; intel file (offline), optional AbuseIPDB free tier, optional Tor exit list |
 | Triage scorer | Turns a Detection plus enrichment into a 0–100 score, a list of reasons and a verdict | Python; weights in YAML |
 | Responder | Adds IPs to an nftables set with a timeout; locks accounts through the target’s admin hook; supports dry-run | Go, single static binary with NET\_ADMIN only |
 | Notifier | Sends alerts to Telegram with Unblock, Confirm and Pause buttons | Python, Telegram Bot API |
@@ -150,7 +152,7 @@ Each detection starts from its rule’s base score, then gains or loses points f
 | Targets common names (root, admin, test, oracle) | +10 |
 | Machine-like timing: 1 or more tries per second with little jitter | +10 |
 | Other rules fired for the same IP in the last hour | +10 per rule, at most +20 |
-| The same user logged in successfully from this IP in the last 7 days | −30 |
+| The same user logged in cleanly from this IP in the last 7 days (a login right after an attack does not count) | −30 |
 | IP is a known shared NAT with a normal success ratio | −25 |
 | IP is allowlisted | Verdict forced to ignore |
 
@@ -306,7 +308,7 @@ Every phase lands on GitHub as its own pull request, committed under your name o
 
 ## Open questions for review
 
-- [ ] AbuseIPDB: sign up for a free API key, or start with an offline reputation file and add the API later?
+- [ ] AbuseIPDB: built both ways in Phase 3. An offline intel file is the default; setting ABUSEIPDB\_API\_KEY adds live reputation. Still open: whether you want to get a free key.
 - [ ] Responder language: decided 22 Dec 2026. Go for the responder (long-running privileged daemon, single static binary on the firewall host); Python for detection, enrichment, scoring and reporting.
 - [ ] SSH account lock: is `usermod -L` plus killing sessions on target-ssh enough for v1?
 - [ ] Dashboard design references: pick 2–3 real SOC dashboards before Phase 5.

@@ -2,16 +2,20 @@
 #
 #   outside (172.30.0.0/24)      inside (172.31.0.0/24)
 #   attacker ──► edge (nftables) ──► target-ssh :22
+#   benign ───┘  (office 172.33.0.0/24)
 #                                └─► target-web :80 ──► webapp :8000
 #
 #   core (172.32.0.0/24): shipper ──► collector ──► ingest ──► redis (stream bulwark:auth)
 #                          engine: bulwark:auth ──► R1-R7 ──► bulwark:detections
+#                          scorer: bulwark:detections ──► enrich + score ──► bulwark:decisions
 #   (the shipper tails the targets' log volumes; it stands in for an agent on each host)
 #
 # No NAT anywhere: targets see each attacker's real IP, like in production.
 
 x-lab-env: &lab-env
   OUTSIDE_NET: 172.30.0.0/24
+  OFFICE_NET: 172.33.0.0/24
+  EDGE_OFFICE_IP: 172.33.0.2
   INSIDE_NET: 172.31.0.0/24
   EDGE_OUTSIDE_IP: 172.30.0.2
   EDGE_INSIDE_IP: 172.31.0.2
@@ -30,6 +34,7 @@ services:
       net.ipv4.ip_forward: "1"
     networks:
       outside: { ipv4_address: 172.30.0.2 }
+      office: { ipv4_address: 172.33.0.2 }
       inside: { ipv4_address: 172.31.0.2 }
     healthcheck:
       test: ["CMD", "nft", "list", "set", "inet", "bulwark", "blocklist_v4"]
@@ -84,13 +89,15 @@ services:
       edge: { condition: service_healthy }
 
   # Normal users (typos, an office behind one NAT IP) for false-positive tests.
-  # Same image as the attacker, separate containers, so their IPs never mix.
+  # Same image as the attacker, on their own "office" network.
   benign:
     image: bulwark/attacker:dev
-    environment: *lab-env
+    environment:
+      <<: *lab-env
+      EDGE_GW: 172.33.0.2
     cap_add: [NET_ADMIN]
     networks:
-      - outside
+      - office
     depends_on:
       attacker: { condition: service_started }
       edge: { condition: service_healthy }
@@ -137,6 +144,20 @@ services:
     depends_on:
       redis: { condition: service_healthy }
 
+  scorer:
+    build: ./scorer
+    image: bulwark/scorer:dev
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      INTEL_FILE: /etc/bulwark/intel/lab-intel.yaml
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      ALLOWLIST: ${BULWARK_ALLOWLIST:-}
+    networks: [core]
+    volumes:
+      - ./lab/intel:/etc/bulwark/intel:ro
+    depends_on:
+      redis: { condition: service_healthy }
+
   shipper:
     build: ./shipper
     image: bulwark/shipper:dev
@@ -160,6 +181,10 @@ networks:
     driver_opts:
       com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected
     ipam: { config: [{ subnet: 172.30.0.0/24 }] }
+  office:
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected
+    ipam: { config: [{ subnet: 172.33.0.0/24 }] }
   inside:
     driver_opts:
       com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected

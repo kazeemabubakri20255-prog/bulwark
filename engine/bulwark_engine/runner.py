@@ -29,6 +29,8 @@ STREAM_IN = "bulwark:auth"
 STREAM_OUT = "bulwark:detections"
 GROUP = "engine"
 HEARTBEAT_KEY = "bulwark:engine:heartbeat"
+KNOWN_GOOD_PREFIX = "bulwark:known_good:"  # + username -> zset {src_ip: last clean success ts}
+KNOWN_GOOD_TTL_S = 7 * 24 * 3600
 
 
 def _ms_id(epoch_s: float) -> str:
@@ -102,10 +104,18 @@ class Runner:
                 log.exception("skipping unreadable entry %s", entry_id)
                 pipe.xack(STREAM_IN, GROUP, entry_id)
                 continue
-            for det in self.engine.process(event):
+            dets = self.engine.process(event)
+            for det in dets:
                 pipe.xadd(STREAM_OUT, {"detection": det.to_json()}, maxlen=100_000, approximate=True)
                 log.info("DETECTION %s %s score=%d %s", det.rule_id, det.key_value, det.base_score, det.summary)
                 published += 1
+            if event.outcome == "success" and not dets and not self.engine.recently_flagged(event.src_ip, event.ts):
+                # A clean login: remembered for 7 days so the scorer can tell a
+                # user's own mistakes from an attack (design doc: -30 points).
+                key = KNOWN_GOOD_PREFIX + event.username
+                pipe.zadd(key, {event.src_ip: event.ts})
+                pipe.zremrangebyscore(key, "-inf", event.ts - KNOWN_GOOD_TTL_S)
+                pipe.expire(key, KNOWN_GOOD_TTL_S)
             pipe.xack(STREAM_IN, GROUP, entry_id)
         pipe.execute()
         return published

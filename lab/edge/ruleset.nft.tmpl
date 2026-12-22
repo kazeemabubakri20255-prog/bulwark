@@ -24,10 +24,10 @@ table inet bulwark {
         ct state established,related accept
         ct state invalid drop
 
-        # Outside world may only reach the two published services.
-        ip saddr ${OUTSIDE_NET} ip daddr ${SSH_TARGET_IP} tcp dport 22 accept
-        ip saddr ${OUTSIDE_NET} ip daddr ${WEB_TARGET_IP} tcp dport 80 accept
-        ip saddr ${OUTSIDE_NET} ip daddr ${INSIDE_NET} icmp type echo-request accept
+        # Client networks (internet and office) may only reach the two published services.
+        ip saddr { ${OUTSIDE_NET}, ${OFFICE_NET} } ip daddr ${SSH_TARGET_IP} tcp dport 22 accept
+        ip saddr { ${OUTSIDE_NET}, ${OFFICE_NET} } ip daddr ${WEB_TARGET_IP} tcp dport 80 accept
+        ip saddr { ${OUTSIDE_NET}, ${OFFICE_NET} } ip daddr ${INSIDE_NET} icmp type echo-request accept
 
         counter comment "default drop"
     }
