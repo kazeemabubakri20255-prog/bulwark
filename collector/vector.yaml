@@ -1,0 +1,107 @@
+# Bulwark collector: receives raw auth log lines from the shipper, turns
+# every line into an AuthEvent and sends it to the ingest service.
+# Parser tests live in collector/tests/ and run with `make test-collector`.
+
+data_dir: /var/lib/vector
+
+api:
+  enabled: false
+
+sources:
+  # The shipper (rsyslog, one per host) pushes each new log line here the
+  # moment it is written: {"tag":"ssh"|"web","line":"<original line>"}.
+  # Pushing beats tailing files from here: Vector's file source only polls
+  # a quiet file every 10 s, too slow for real-time response.
+  shipper:
+    type: socket
+    mode: tcp
+    address: 0.0.0.0:6514
+    framing:
+      method: newline_delimited
+      newline_delimited:
+        max_length: 8192
+    decoding:
+      codec: json
+
+transforms:
+  # OpenSSH lines, prefixed with a UTC timestamp by `ts` in the target:
+  #   2026-12-22T10:00:00.123Z Failed password for root from 1.2.3.4 port 5 ssh2
+  #   2026-12-22T10:00:00.123Z Failed password for invalid user bob from 1.2.3.4 port 5 ssh2
+  #   2026-12-22T10:00:00.123Z Accepted publickey for alice from 1.2.3.4 port 5 ssh2: ED25519 SHA256:...
+  # Everything else (connection noise, "Invalid user x from ..." which is
+  # always followed by its own "Failed ..." line) is dropped on purpose.
+  parse_ssh:
+    type: remap
+    inputs: [shipper]
+    drop_on_abort: true
+    source: |
+      if .tag != "ssh" { abort }
+      line = string!(.line)
+      m, err = parse_regex(line, r'^(?P<ts>\S+) (?:\S+\[\d+\]: )?(?P<verb>Failed|Accepted) (?P<method>password|publickey|keyboard-interactive/pam) for (?P<invalid>invalid user )?(?P<user>.*?) from (?P<ip>[0-9A-Fa-f:.]+) port (?P<port>\d+)')
+      if err != null { abort }
+
+      invalid = m.invalid != null && m.invalid != ""
+      outcome = if m.verb == "Accepted" { "success" } else if invalid { "invalid_user" } else { "failure" }
+      method = if m.method == "publickey" { "publickey" } else { "password" }
+
+      . = {
+        "ts": m.ts,
+        "surface": "ssh",
+        "src_ip": m.ip,
+        "src_port": to_int!(m.port),
+        "username": truncate(string!(m.user), 128),
+        "user_exists": !invalid,
+        "outcome": outcome,
+        "method": method,
+        "target_host": "target-ssh",
+        "raw": truncate(line, 2048)
+      }
+
+  # The web app already writes AuthEvent-shaped JSON; check it and keep only
+  # known fields so a bug in the app cannot leak extra data downstream.
+  parse_web:
+    type: remap
+    inputs: [shipper]
+    drop_on_abort: true
+    source: |
+      if .tag != "web" { abort }
+      e, err = parse_json(string!(.line))
+      if err != null || !is_object(e) { abort }
+      if !includes(["web", "api"], e.surface) { abort }
+
+      . = {
+        "ts": e.ts,
+        "surface": e.surface,
+        "src_ip": e.src_ip,
+        "src_port": e.src_port,
+        "username": e.username,
+        "user_exists": e.user_exists,
+        "outcome": e.outcome,
+        "method": e.method,
+        "user_agent": e.user_agent,
+        "target_host": e.target_host,
+        "path": e.path
+      }
+      . = compact(., null: true, string: false)
+
+sinks:
+  ingest:
+    type: http
+    inputs: [parse_ssh, parse_web]
+    uri: "${INGEST_URL:-http://ingest:8080/v1/events}"
+    method: post
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    request:
+      headers:
+        Authorization: "Bearer ${INGEST_TOKEN}"
+      retry_attempts: 1000
+    batch:
+      max_events: 500
+      timeout_secs: 0.5
+    buffer:
+      type: memory
+      max_events: 10000
+      when_full: block

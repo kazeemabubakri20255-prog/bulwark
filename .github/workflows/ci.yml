@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests (ingest, web target)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ingest
+        working-directory: ingest
+        run: |
+          pip install -e '.[test]'
+          python -m pytest -q
+      - name: Web target
+        working-directory: lab/webapp
+        run: |
+          pip install -r requirements-dev.txt
+          python -m pytest -q
+
+  collector:
+    name: Collector parser tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test-collector
+
+  smoke:
+    name: Lab smoke test (Phase 1 gate)
+    runs-on: ubuntu-24.04
+    needs: [unit, collector]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Docker version
+        run: docker version --format 'Docker Engine {{.Server.Version}}'
+      - name: Start the lab
+        run: make lab
+      - name: Smoke test
+        run: make smoke
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose logs --tail=100
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

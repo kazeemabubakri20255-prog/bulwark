@@ -1,0 +1,139 @@
+# Unit tests for the collector's parsers: run with `make test-collector`
+# (vector test collector/vector.yaml collector/tests/*.yaml).
+
+tests:
+  - name: ssh failed password for an existing user
+    inputs:
+      - insert_at: parse_ssh
+        type: log
+        log_fields:
+          tag: ssh
+          line: "2026-12-22T10:00:00.123Z Failed password for root from 172.30.0.10 port 40000 ssh2"
+    outputs:
+      - extract_from: parse_ssh
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.surface, "ssh")
+              assert_eq!(.outcome, "failure")
+              assert_eq!(.user_exists, true)
+              assert_eq!(.username, "root")
+              assert_eq!(.src_ip, "172.30.0.10")
+              assert_eq!(.src_port, 40000)
+              assert_eq!(.method, "password")
+              assert_eq!(.ts, "2026-12-22T10:00:00.123Z")
+
+  - name: ssh failed password for an invalid user
+    inputs:
+      - insert_at: parse_ssh
+        type: log
+        log_fields:
+          tag: ssh
+          line: "2026-12-22T10:00:01.000Z Failed password for invalid user oracle from 172.30.0.11 port 40001 ssh2"
+    outputs:
+      - extract_from: parse_ssh
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.outcome, "invalid_user")
+              assert_eq!(.user_exists, false)
+              assert_eq!(.username, "oracle")
+
+  - name: ssh accepted publickey with key details after the colon
+    inputs:
+      - insert_at: parse_ssh
+        type: log
+        log_fields:
+          tag: ssh
+          line: "2026-12-22T10:00:02.000Z Accepted publickey for alice from 2001:db8::5 port 51000 ssh2: ED25519 SHA256:abc"
+    outputs:
+      - extract_from: parse_ssh
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.outcome, "success")
+              assert_eq!(.method, "publickey")
+              assert_eq!(.src_ip, "2001:db8::5")
+
+  - name: ssh line with a syslog-style program prefix
+    inputs:
+      - insert_at: parse_ssh
+        type: log
+        log_fields:
+          tag: ssh
+          line: "2026-12-22T10:00:03.000Z sshd[42]: Accepted password for bob from 172.30.0.12 port 40002 ssh2"
+    outputs:
+      - extract_from: parse_ssh
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.outcome, "success")
+              assert_eq!(.username, "bob")
+
+  - name: ssh noise lines are dropped
+    inputs:
+      - insert_at: parse_ssh
+        type: log
+        log_fields:
+          tag: ssh
+          line: "2026-12-22T10:00:04.000Z Invalid user oracle from 172.30.0.11 port 40001"
+    no_outputs_from: [parse_ssh]
+
+  - name: ssh connection-closed noise is dropped
+    inputs:
+      - insert_at: parse_ssh
+        type: log
+        log_fields:
+          tag: ssh
+          line: "2026-12-22T10:00:05.000Z Connection closed by authenticating user root 172.30.0.10 port 40000 [preauth]"
+    no_outputs_from: [parse_ssh]
+
+  - name: web event passes through with only known fields
+    inputs:
+      - insert_at: parse_web
+        type: log
+        log_fields:
+          tag: web
+          line: '{"ts":"2026-12-22T10:00:06.000Z","surface":"api","src_ip":"172.30.0.13","src_port":5555,"username":"alice","user_exists":true,"outcome":"failure","method":"password","user_agent":"curl/8","target_host":"target-web","path":"/api/v1/auth/token","password":"should-never-pass"}'
+    outputs:
+      - extract_from: parse_web
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.surface, "api")
+              assert_eq!(.path, "/api/v1/auth/token")
+              assert!(!exists(.password))
+
+  - name: web event with null user agent drops the null
+    inputs:
+      - insert_at: parse_web
+        type: log
+        log_fields:
+          tag: web
+          line: '{"ts":"2026-12-22T10:00:07.000Z","surface":"web","src_ip":"172.30.0.13","src_port":null,"username":"x","user_exists":false,"outcome":"invalid_user","method":"password","user_agent":null,"target_host":"target-web","path":"/login"}'
+    outputs:
+      - extract_from: parse_web
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.user_agent))
+              assert!(!exists(.src_port))
+              assert_eq!(.outcome, "invalid_user")
+
+  - name: garbage web line is dropped
+    inputs:
+      - insert_at: parse_web
+        type: log
+        log_fields:
+          tag: web
+          line: "not json"
+    no_outputs_from: [parse_web]
+
+  - name: lines with the other tag are ignored by each parser
+    inputs:
+      - insert_at: parse_web
+        type: log
+        log_fields:
+          tag: ssh
+          line: '{"ts":"2026-12-22T10:00:08.000Z","surface":"web"}'
+    no_outputs_from: [parse_web]

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kazeemabubakri20255-prog/bulwark/schemas/auth_event.schema.json",
+  "title": "AuthEvent",
+  "description": "One authentication attempt, normalised from any surface (SSH, web login, API). Every Bulwark rule works on this shape.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ts", "surface", "src_ip", "username", "user_exists", "outcome", "method", "target_host"],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "description": "Assigned by the ingest service (time-ordered, unique)."
+    },
+    "ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the attempt happened, UTC, RFC 3339 with milliseconds."
+    },
+    "surface": { "enum": ["ssh", "web", "api"] },
+    "src_ip": {
+      "type": "string",
+      "description": "Client IP as seen by the target (IPv4 or IPv6)."
+    },
+    "src_port": { "type": ["integer", "null"], "minimum": 0, "maximum": 65535 },
+    "username": { "type": "string", "maxLength": 128 },
+    "user_exists": { "type": "boolean" },
+    "outcome": { "enum": ["success", "failure", "invalid_user"] },
+    "method": { "enum": ["password", "publickey", "token"] },
+    "user_agent": { "type": ["string", "null"], "maxLength": 256 },
+    "target_host": { "type": "string" },
+    "path": { "type": ["string", "null"], "description": "HTTP path for web/api events." },
+    "raw": { "type": ["string", "null"], "maxLength": 2048, "description": "Original log line, kept for audit." }
+  }
+}

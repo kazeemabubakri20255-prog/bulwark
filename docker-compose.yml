@@ -1,0 +1,153 @@
+# Bulwark lab: `make lab` brings this up, `make smoke` checks it end to end.
+#
+#   outside (172.30.0.0/24)      inside (172.31.0.0/24)
+#   attacker ──► edge (nftables) ──► target-ssh :22
+#                                └─► target-web :80 ──► webapp :8000
+#
+#   core (172.32.0.0/24): shipper ──► collector ──► ingest ──► redis (stream bulwark:auth)
+#   (the shipper tails the targets' log volumes; it stands in for an agent on each host)
+#
+# No NAT anywhere: targets see each attacker's real IP, like in production.
+
+x-lab-env: &lab-env
+  OUTSIDE_NET: 172.30.0.0/24
+  INSIDE_NET: 172.31.0.0/24
+  EDGE_OUTSIDE_IP: 172.30.0.2
+  EDGE_INSIDE_IP: 172.31.0.2
+  SSH_TARGET_IP: 172.31.0.10
+  WEB_TARGET_IP: 172.31.0.20
+
+name: bulwark
+
+services:
+  edge:
+    build: ./lab/edge
+    image: bulwark/edge:dev
+    environment: *lab-env
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+    networks:
+      outside: { ipv4_address: 172.30.0.2 }
+      inside: { ipv4_address: 172.31.0.2 }
+    healthcheck:
+      test: ["CMD", "nft", "list", "set", "inet", "bulwark", "blocklist_v4"]
+      interval: 3s
+      retries: 20
+
+  target-ssh:
+    build: ./lab/target-ssh
+    image: bulwark/target-ssh:dev
+    environment:
+      <<: *lab-env
+      LAB_USERS: ${LAB_USERS:-alice:Sunflower-42,bob:Riverbank-17,carol:Lantern-88}
+    cap_add: [NET_ADMIN]
+    networks:
+      inside: { ipv4_address: 172.31.0.10 }
+    volumes:
+      - ssh_logs:/var/log/bulwark/ssh
+    depends_on:
+      edge: { condition: service_healthy }
+
+  webapp:
+    build: ./lab/webapp
+    image: bulwark/webapp:dev
+    environment:
+      LAB_USERS: ${LAB_USERS:-alice:Sunflower-42,bob:Riverbank-17,carol:Lantern-88}
+      TRUSTED_PROXIES: 172.31.0.20
+    networks:
+      inside: { ipv4_address: 172.31.0.21 }
+    volumes:
+      - web_logs:/var/log/bulwark/web
+
+  target-web:
+    build: ./lab/target-web
+    image: bulwark/target-web:dev
+    environment: *lab-env
+    cap_add: [NET_ADMIN]
+    networks:
+      inside: { ipv4_address: 172.31.0.20 }
+    depends_on:
+      edge: { condition: service_healthy }
+      webapp: { condition: service_healthy }
+
+  attacker:
+    build: ./lab/attacker
+    image: bulwark/attacker:dev
+    environment: *lab-env
+    cap_add: [NET_ADMIN]
+    networks:
+      - outside
+    depends_on:
+      edge: { condition: service_healthy }
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", ""]
+    networks: [core]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  ingest:
+    build: ./ingest
+    image: bulwark/ingest:dev
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      INGEST_TOKEN: ${BULWARK_INGEST_TOKEN:-lab-ingest-token}
+    networks: [core]
+    depends_on:
+      redis: { condition: service_healthy }
+
+  collector:
+    build: ./collector
+    image: bulwark/collector:dev
+    environment:
+      INGEST_URL: http://ingest:8080/v1/events
+      INGEST_TOKEN: ${BULWARK_INGEST_TOKEN:-lab-ingest-token}
+    networks: [core]
+    volumes:
+      - vector_data:/var/lib/vector
+    depends_on:
+      ingest: { condition: service_healthy }
+
+  shipper:
+    build: ./shipper
+    image: bulwark/shipper:dev
+    networks: [core]
+    volumes:
+      - ssh_logs:/logs/ssh:ro
+      - web_logs:/logs/web:ro
+      - shipper_state:/var/spool/rsyslog
+    depends_on:
+      collector: { condition: service_started }
+      # Start after the writers so they create (and own) the log volumes.
+      webapp: { condition: service_healthy }
+      target-ssh: { condition: service_started }
+
+networks:
+  # The edge routes between these two networks. Docker 28+ normally drops
+  # traffic that reaches a container through another network's bridge
+  # ("direct routing" protection); nat-unprotected turns that off for the
+  # lab networks only, so routing through the edge works.
+  outside:
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected
+    ipam: { config: [{ subnet: 172.30.0.0/24 }] }
+  inside:
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected
+    ipam: { config: [{ subnet: 172.31.0.0/24 }] }
+  core:
+    internal: true
+    ipam: { config: [{ subnet: 172.32.0.0/24 }] }
+
+volumes:
+  ssh_logs:
+  web_logs:
+  redis_data:
+  vector_data:
+  shipper_state:

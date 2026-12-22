@@ -1,0 +1,20 @@
+# Deliberately attackable, LAB ONLY. Never use this config on a real host.
+# (sshd does not allow comments at the end of a line, so notes sit above.)
+Port 22
+ListenAddress 0.0.0.0
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_rsa_key
+
+# root has a random password; it is here to attract brute force.
+PermitRootLogin yes
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+UsePAM no
+MaxAuthTries 6
+
+# Let fast brute force through so Bulwark sees it, not sshd's own throttle.
+MaxStartups 200:30:400
+LoginGraceTime 20
+LogLevel INFO
+PrintMotd no
+Subsystem sftp internal-sftp

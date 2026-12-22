@@ -1,0 +1,8 @@
+root
+admin
+test
+oracle
+ubuntu
+alice
+guest
+postgres
