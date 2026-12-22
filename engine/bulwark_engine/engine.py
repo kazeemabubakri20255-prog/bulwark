@@ -7,6 +7,7 @@ runner.py wraps it with Redis; the tests drive it directly.
 from __future__ import annotations
 
 import logging
+import statistics
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -54,6 +55,15 @@ class DetectionEngine:
             if slot.rule.id == rule_id and slot.key_spec["key"] == key_field:
                 prev = slot.last_fired.get(key_value, 0.0)
                 slot.last_fired[key_value] = max(prev, fired_at)
+
+    def recently_flagged(self, src_ip: str, at: float, within_s: float = 900) -> bool:
+        """Did any per-IP rule fire for this IP in the last `within_s` seconds (event time)?"""
+        for slot in self._slots:
+            if slot.key_spec["key"] == "src_ip":
+                last = slot.last_fired.get(src_ip)
+                if last is not None and at - last <= within_s:
+                    return True
+        return False
 
     def process(self, event: Event, emit: bool = True) -> list[Detection]:
         """Add one event; return the detections it triggers.
@@ -106,12 +116,35 @@ class DetectionEngine:
             matched=len(hits),
             distinct=verdict.distinct,
             success_ratio=rule.success_ratio(window),
+            invalid_ratio=sum(1 for e in hits if e.outcome == "invalid_user") / len(hits),
+            rate_per_s=_rate(hits),
+            gap_cv=_gap_cv(hits),
             surfaces=sorted({e.surface for e in hits}),
             src_ips=_top(e.src_ip for e in hits),
             usernames=_top(e.username for e in hits),
             sample_event_ids=[e.event_id for e in hits[-SAMPLE_LIMIT:]],
             summary=f"{rule.name}: {verdict.summary} ({key_field}={key_value})",
         )
+
+
+def _rate(hits: list[Event]) -> float:
+    span = hits[-1].ts - hits[0].ts if len(hits) > 1 else 0.0
+    return len(hits) / span if span > 0 else float(len(hits))
+
+
+def _gap_cv(hits: list[Event]) -> float | None:
+    """Coefficient of variation of the gaps between attempts.
+
+    A script fires at a steady pace (CV near 0); people are irregular (CV near
+    or above 1). None when there are too few gaps to say.
+    """
+    gaps = [b.ts - a.ts for a, b in zip(hits, hits[1:])]
+    if len(gaps) < 3:
+        return None
+    mean = statistics.fmean(gaps)
+    if mean <= 0:
+        return 0.0
+    return statistics.pstdev(gaps) / mean
 
 
 def _top(values, limit: int = SAMPLE_LIMIT) -> list[str]:

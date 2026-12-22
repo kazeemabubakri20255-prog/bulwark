@@ -3,9 +3,10 @@
 # the compose `sysctls` setting (net.ipv4.ip_forward=1).
 set -eu
 
-: "${OUTSIDE_NET:?}" "${INSIDE_NET:?}" "${SSH_TARGET_IP:?}" "${WEB_TARGET_IP:?}"
+: "${OUTSIDE_NET:?}" "${OFFICE_NET:?}" "${INSIDE_NET:?}" "${SSH_TARGET_IP:?}" "${WEB_TARGET_IP:?}"
 
 sed -e "s|\${OUTSIDE_NET}|$OUTSIDE_NET|g" \
+    -e "s|\${OFFICE_NET}|$OFFICE_NET|g" \
     -e "s|\${INSIDE_NET}|$INSIDE_NET|g" \
     -e "s|\${SSH_TARGET_IP}|$SSH_TARGET_IP|g" \
     -e "s|\${WEB_TARGET_IP}|$WEB_TARGET_IP|g" \

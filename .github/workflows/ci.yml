@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   unit:
-    name: Unit tests (ingest, engine, web target)
+    name: Unit tests (ingest, engine, scorer, web target)
     runs-on: ubuntu-24.04
     services:
       redis:
@@ -33,6 +33,13 @@ jobs:
         run: |
           pip install -e '.[test]'
           python -m pytest -q
+      - name: Scorer (enrichment, scoring, design-doc worked examples)
+        working-directory: scorer
+        env:
+          BULWARK_TEST_REDIS: redis://localhost:6379/15
+        run: |
+          pip install -e '.[test]'
+          python -m pytest -q
       - name: Web target
         working-directory: lab/webapp
         run: |
@@ -47,7 +54,7 @@ jobs:
       - run: make test-collector
 
   smoke:
-    name: Lab gates (Phase 1 pipeline, Phase 2 detection)
+    name: Lab gates (pipeline, detection, scoring)
     runs-on: ubuntu-24.04
     needs: [unit, collector]
     steps:
@@ -58,7 +65,7 @@ jobs:
         run: make lab
       - name: Phase 1 gate (pipeline)
         run: make smoke
-      - name: Phase 2 gate (live attacks vs detections)
+      - name: Phase 2+3 gates (live attacks vs detections and verdicts)
         run: make detect-smoke
       - name: Service logs on failure
         if: failure()

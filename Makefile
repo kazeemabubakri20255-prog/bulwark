@@ -25,22 +25,28 @@ tail: ## Watch AuthEvents arrive live
 detections: ## Watch detections fire live
 	$(COMPOSE) exec engine python -m bulwark_engine.tail
 
+decisions: ## Watch scored decisions live, with every reason
+	$(COMPOSE) exec scorer python -m bulwark_scorer.tail
+
 attacker: ## Open a shell on the attacker box
 	$(COMPOSE) exec attacker bash
 
 smoke: ## Phase 1 gate: real traffic on every surface, checked end to end
 	./scripts/smoke.sh
 
-detect-smoke: ## Phase 2 gate: real attacks fire the right rules, normal users fire none
+detect-smoke: ## Phase 2+3 gates: real attacks fire the right rules and verdicts, normal users nothing
 	./scripts/detect_smoke.sh
 
-test: test-ingest test-engine test-webapp test-collector ## Run all unit tests
+test: test-ingest test-engine test-scorer test-webapp test-collector ## Run all unit tests
 
 test-ingest: ## Ingest unit tests
 	cd ingest && python -m pytest -q
 
 test-engine: ## Detection engine: rules, scenarios S1-S8 (set BULWARK_TEST_REDIS for runner tests)
 	cd engine && python -m pytest -q
+
+test-scorer: ## Scorer: enrichment, scoring, worked examples (set BULWARK_TEST_REDIS for runner tests)
+	cd scorer && python -m pytest -q
 
 test-webapp: ## Web target unit tests
 	cd lab/webapp && python -m pytest -q
@@ -49,4 +55,4 @@ test-collector: ## Collector parser tests (needs Docker)
 	docker run --rm -e INGEST_TOKEN=test -v "$(CURDIR)/collector:/etc/vector:ro" \
 		timberio/vector:0.48.0-debian test /etc/vector/vector.yaml /etc/vector/tests/parsers.test.yaml
 
-.PHONY: help lab down reset ps logs tail detections attacker smoke detect-smoke test test-ingest test-engine test-webapp test-collector
+.PHONY: help lab down reset ps logs tail detections decisions attacker smoke detect-smoke test test-ingest test-engine test-scorer test-webapp test-collector

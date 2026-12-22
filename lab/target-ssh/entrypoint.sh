@@ -1,10 +1,11 @@
 #!/bin/sh
 set -eu
 
-: "${OUTSIDE_NET:?}" "${EDGE_INSIDE_IP:?}" "${LAB_USERS:?}"
+: "${OUTSIDE_NET:?}" "${OFFICE_NET:?}" "${EDGE_INSIDE_IP:?}" "${LAB_USERS:?}"
 
 # Replies to the outside network must go back through the edge firewall.
 ip route replace "$OUTSIDE_NET" via "$EDGE_INSIDE_IP"
+ip route replace "$OFFICE_NET" via "$EDGE_INSIDE_IP"
 
 # Seed lab users: LAB_USERS="alice:pass1,bob:pass2"
 for pair in $(echo "$LAB_USERS" | tr ',' ' '); do

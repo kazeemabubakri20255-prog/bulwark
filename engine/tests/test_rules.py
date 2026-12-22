@@ -172,3 +172,31 @@ def test_idle_keys_are_forgotten():
 
 def test_benign_success_never_fires():
     assert fired(run([ev(i, outcome="success", user="alice") for i in range(100)])) == set()
+
+
+# ---- evidence features used by the scorer ----
+
+def test_scripted_attack_looks_machine_like():
+    d = only("R1", run([ev(i * 0.2) for i in range(10)]))[0]  # perfectly steady, 5/s
+    assert d.rate_per_s >= 1 and d.gap_cv is not None and d.gap_cv < 0.1
+
+
+def test_human_paced_failures_look_irregular():
+    gaps = [0, 3, 4, 15, 16, 30, 31, 33, 50, 58]  # bursty, uneven
+    d = only("R1", run([ev(t) for t in gaps]))[0]
+    assert d.rate_per_s < 1 and d.gap_cv > 0.5
+
+
+def test_invalid_ratio():
+    users = [f"ghost{i}" for i in range(6)] + ["root"] * 4
+    d = only("R1", run([ev(i, user=u) for i, u in enumerate(users)]))[0]
+    assert d.invalid_ratio == 0.6
+
+
+def test_recently_flagged_tracks_per_ip_rules():
+    eng = engine()
+    for i in range(10):
+        eng.process(ev(i))
+    assert eng.recently_flagged("203.0.113.10", ev(100).ts)
+    assert not eng.recently_flagged("203.0.113.10", ev(2000).ts)
+    assert not eng.recently_flagged("198.51.100.1", ev(100).ts)

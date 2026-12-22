@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Phase 2 gate: real attacks against the lab must fire the right rules, and
-# real-looking normal users must fire nothing.  Run with `make detect-smoke`
+# Phase 2 and 3 gates: real attacks against the lab must fire the right rules
+# and get the right verdicts; real-looking normal users must trigger nothing.  Run with `make detect-smoke`
 # after `make lab`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -57,3 +57,7 @@ sleep 3
 step "Checking detections"
 ROLES="S1=$A2 S3=$A5,$A6,$A7,$A8,$A9 S4=$A3 S5=$A4 S6=$B1 S7=$B2"
 $DC exec -T ingest python - "$SINCE" $ROLES < scripts/check_detections.py
+
+step "Checking the scorer's decisions (Phase 3)"
+sleep 1
+$DC exec -T ingest python - "$SINCE" $ROLES < scripts/check_decisions.py

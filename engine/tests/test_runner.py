@@ -81,3 +81,14 @@ def test_restart_does_not_repeat_a_detection(r):
     push(r, [ev(6 + i * 0.5) for i in range(10)])  # attack continues, inside the cooldown
     drain(runner)
     assert len(detections(r)) == 1
+
+
+def test_clean_login_is_remembered_but_not_one_after_an_attack(r):
+    from bulwark_engine.runner import KNOWN_GOOD_PREFIX
+
+    push(r, [ev(0, ip="100.64.1.5", user="bob", outcome="success")])  # ordinary login
+    push(r, [ev(i * 0.5, ip="203.0.113.9", user="alice") for i in range(12)])
+    push(r, [ev(8, ip="203.0.113.9", user="alice", outcome="success")])  # right after an attack
+    drain(new_runner(r))
+    assert r.zscore(KNOWN_GOOD_PREFIX + "bob", "100.64.1.5") is not None
+    assert r.zscore(KNOWN_GOOD_PREFIX + "alice", "203.0.113.9") is None

@@ -1,0 +1,28 @@
+# SIMULATED threat intel for the lab ONLY.
+#
+# Lab IPs are private addresses, which no real reputation service knows.
+# These entries give the lab's two client networks realistic profiles so the
+# scorer's enrichment rules can be exercised end to end. The ASNs are from the
+# documentation range (RFC 5398) and the names are invented: no real company
+# is described here.
+#
+# In a real deployment, replace this file with your own (known VPN ranges,
+# office NATs, partner IPs) and set ABUSEIPDB_API_KEY for live reputation.
+
+entries:
+  - cidr: 172.30.0.0/24        # lab "outside" network: the attacker boxes
+    label: simulated VPS provider with a bad reputation
+    asn: 64500
+    as_org: LabHost VPS (simulated)
+    hosting: true
+    country: NL
+    abuse_confidence: 85
+
+  - cidr: 172.33.0.0/24        # lab "office" network: normal users
+    label: simulated residential ISP, office behind one shared NAT IP
+    asn: 64501
+    as_org: Example Home Broadband (simulated)
+    hosting: false
+    country: NG
+    abuse_confidence: 0
+    shared_nat: true

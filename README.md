@@ -10,9 +10,40 @@ local Docker lab started with one command.
 
 ![Bulwark pipeline](docs/img/architecture.png)
 
-> **Status: Phase 2 of 6 complete.** The lab, the real-time log pipeline and
-> the seven detection rules work end to end. Scoring and automatic blocking
-> arrive in phases 3–4. See the [design doc](docs/DESIGN.md) for the full plan.
+> **Status: Phase 3 of 6 complete.** Attacks are detected, enriched and given
+> an explained verdict (block, escalate, log) within about 2 seconds. Phase 4
+> turns "block" into a real firewall ban. See the [design doc](docs/DESIGN.md).
+
+## Triage scoring (Phase 3)
+
+Every detection gets a 0–100 score: the rule's base score plus points for
+evidence, each written down as a reason. 80+ means block, 50–79 means a human
+decides, below 50 is logged. Weights live in
+[`scorer/config/scoring.yaml`](scorer/config/scoring.yaml).
+
+Real output from `make detect-smoke`, the first decision against the Hydra box:
+
+```
+BLOCK src_ip=172.30.0.3 score 85: R1 fast-bruteforce
+   +40  R1 fast-bruteforce fired: 10 matching attempts in 60s
+   +25  reputation: abuse confidence 85%
+   +10  source is a hosting/VPS network (LabHost VPS (simulated)), not a home ISP
+   +10  targets common attack usernames: admin, root
+```
+
+| Scenario (last run) | Verdict | Actions | Time to block |
+| --- | --- | --- | --- |
+| S1 Hydra brute force on SSH | block | block IP | 0.5 s |
+| S4 credential stuffing on the API | block | block IP | 1.3 s |
+| S5 brute force, then the right password | block | block IP, lock alice's account | 2.3 s |
+| S3 5 IPs attacking one account | escalate | alert a human (no single IP to block) | – |
+| S6, S7 normal users and a shared office NAT | none | – | – |
+
+Where the facts come from: an allowlist, a local intel file, and AbuseIPDB if
+you set `ABUSEIPDB_API_KEY` (optional, free tier). Lab IPs are private, so the
+lab uses a clearly **simulated** intel file
+([why](docs/adr/0004-enrichment-sources-and-lab-intel.md)). The design doc's
+two worked examples are unit tests and score exactly as documented (95 and 10).
 
 ## Detection (Phase 2)
 
@@ -79,6 +110,7 @@ make smoke    # run the Phase 1 gate
 make detect-smoke # run the Phase 2 gate: real attacks vs detections
 make tail     # watch events arrive live (in a second terminal)
 make detections # watch rules fire live
+make decisions  # watch verdicts, with every reason
 make attacker # shell on the attacker box: try hydra yourself
 ```
 
@@ -96,11 +128,13 @@ curl -d 'username=admin&password=admin' http://172.31.0.20/login
 ```
 outside 172.30.0.0/24          inside 172.31.0.0/24
 attacker ──► edge (nftables) ──► target-ssh :22
+benign ───┘ (office 172.33.0.0/24)
                              └─► target-web :80 ──► webapp :8000
 
 core 172.32.0.0/24 (internal)
 shipper ──► collector (Vector) ──► ingest ──► redis  stream: bulwark:auth
 engine (R1–R7) reads bulwark:auth ──► stream: bulwark:detections
+scorer reads bulwark:detections ──► stream: bulwark:decisions
 ```
 
 Every attempt becomes one **AuthEvent** ([schema](schemas/auth_event.schema.json)):
@@ -124,16 +158,17 @@ cannot leak one downstream.
 | `collector/` | Vector config and parser unit tests |
 | `ingest/` | Schema gate: validates, stamps and stores AuthEvents |
 | `engine/` | Detection engine and the R1–R7 rule files |
+| `scorer/` | Enrichment and explainable triage scoring |
 | `schemas/` | The AuthEvent JSON Schema |
-| `scripts/` | `smoke.sh` (Phase 1) and `detect_smoke.sh` (Phase 2) gates |
+| `scripts/` | `smoke.sh` (Phase 1) and `detect_smoke.sh` (Phases 2–3) gates |
 | `docs/` | [Design doc](docs/DESIGN.md) and [decision records](docs/adr/) |
 
 ## Tests
 
 ```bash
-make test         # 89 unit tests: ingest, engine, web target, collector parsers
+make test         # 128 unit tests: ingest, engine, scorer, web target, collector
 make smoke        # Phase 1 gate against the running lab
-make detect-smoke # Phase 2 gate against the running lab
+make detect-smoke # Phase 2+3 gates against the running lab
 ```
 
 CI runs all of them on every push, including both lab gates.
@@ -144,7 +179,7 @@ CI runs all of them on every push, including both lab gates.
 
 1. **Lab and log pipeline** ✅
 2. **Detection rules R1–R7** ✅
-3. Enrichment (AbuseIPDB, GeoLite2, Tor) and explainable triage scoring
+3. **Enrichment and explainable triage scoring** ✅
 4. Go responder: expiring nftables bans, account lock, safety rails, Telegram alerts
 5. Case store and dashboard
 6. Attack simulator, evaluation report, v1.0.0

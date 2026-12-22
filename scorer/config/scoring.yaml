@@ -1,0 +1,24 @@
+# Bulwark triage scoring. Every point a decision gets is written down as a
+# reason, so any block can be explained line by line.
+# Matches the design doc's scoring table; change values here, not in code.
+version: 1
+
+thresholds:
+  block: 80      # score >= 80: block the IP automatically
+  escalate: 50   # 50-79: alert a human, no automatic block; below 50: log only
+
+points:
+  abuse_high:            { min_confidence: 75, points: 25 }   # reputation, e.g. AbuseIPDB
+  abuse_medium:          { min_confidence: 25, points: 10 }
+  tor_exit:              { points: 15 }
+  hosting_asn:           { points: 10 }                       # VPS / data centre, not a home ISP
+  mostly_invalid_users:  { min_ratio: 0.5, points: 10 }       # more than half the usernames do not exist
+  common_target_names:   { names: [root, admin, test, oracle], points: 10 }
+  machine_timing:        { min_rate_per_s: 1.0, max_gap_cv: 0.5, points: 10 }
+  correlated_rules:      { per_rule: 10, max: 20, window: 1h } # other rules on the same IP
+  known_good_login:      { within: 7d, points: -30 }          # this user logged in cleanly from this IP before
+  shared_nat:            { min_success_ratio: 0.3, points: -25 }
+
+rules:
+  always_escalate: [R6]      # a login after an attack always reaches a human
+  lock_account: [R6]         # ...and locks the account when it scores >= block

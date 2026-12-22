@@ -1,0 +1,23 @@
+[project]
+name = "bulwark-scorer"
+version = "0.3.0"
+description = "Bulwark scorer: enrichment and explainable 0-100 triage scoring"
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml==6.0.5",
+    "redis==8.2.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["bulwark_scorer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
