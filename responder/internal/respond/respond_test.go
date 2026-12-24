@@ -62,7 +62,7 @@ func newRig(t *testing.T, mode store.Mode, allow string) *rig {
 	g.r = &Responder{
 		Guard: policy.NewGuard(cfg), Firewall: g.fw, State: g.st, Locker: g.lock, Alerts: g.alerts,
 		SigningKey: key, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now: func() time.Time { return g.now },
+		Now: func() time.Time { return g.now }, AlertQuiet: 10 * time.Minute,
 	}
 	return g
 }
@@ -293,5 +293,31 @@ func TestAccountLockStillHappensWhenIPAlreadyBanned(t *testing.T) {
 	acts := g.handle(decision("block", "src_ip", "8.8.4.4", "block_ip:8.8.4.4", "lock_account:alice", "notify:x"))
 	if results(acts) != "block_ip=skipped lock_account=applied notify=applied" {
 		t.Fatalf("got %s", results(acts))
+	}
+}
+
+func TestRepeatAlertsThrottledWhilePaused(t *testing.T) {
+	// seen in the lab: a paused responder sent 4 alerts for one Hydra run
+	g := newRig(t, store.Paused, "")
+	for i := 0; i < 4; i++ {
+		g.handle(decision("block", "src_ip", "8.8.4.4", "block_ip:8.8.4.4", "notify:x"))
+		g.now = g.now.Add(time.Second)
+	}
+	if len(g.alerts.got) != 1 {
+		t.Fatalf("%d alerts, want 1", len(g.alerts.got))
+	}
+	g.now = g.now.Add(11 * time.Minute)
+	g.handle(decision("block", "src_ip", "8.8.4.4", "block_ip:8.8.4.4", "notify:x"))
+	if len(g.alerts.got) != 2 {
+		t.Fatal("alert not sent again after the quiet period")
+	}
+}
+
+func TestThrottleNeverHidesANewAction(t *testing.T) {
+	g := newRig(t, store.Enforce, "")
+	g.handle(decision("escalate", "username", "alice", "notify:x"))
+	g.handle(decision("escalate", "username", "alice", "lock_account:alice", "notify:x"))
+	if len(g.alerts.got) != 2 || !strings.Contains(g.alerts.got[1].Body, "lock_account alice: applied") {
+		t.Fatalf("lock alert was throttled: %d alerts", len(g.alerts.got))
 	}
 }

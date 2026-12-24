@@ -92,6 +92,7 @@ func build(log *slog.Logger) (*respond.Responder, *redis.Client, error) {
 		Alerts:     notify.Fanout{Notifiers: channels, Log: log},
 		SigningKey: []byte(key),
 		Log:        log,
+		AlertQuiet: 10 * time.Minute,
 	}
 	if u := os.Getenv("ACCOUNT_LOCK_URL"); u != "" {
 		r.Locker = lock.HTTP{LockURL: u, UnlockURL: os.Getenv("ACCOUNT_UNLOCK_URL"), Token: os.Getenv("ACCOUNT_LOCK_TOKEN")}

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kazeemabubakri20255-prog/bulwark/responder/internal/firewall"
@@ -55,6 +56,12 @@ type Responder struct {
 	SigningKey []byte
 	Log        *slog.Logger
 	Now        func() time.Time
+
+	// repeat alerts for the same key and verdict are dropped for AlertQuiet,
+	// unless the decision did something new (a ban or a lock)
+	AlertQuiet time.Duration
+	mu         sync.Mutex
+	lastAlert  map[string]time.Time
 }
 
 func Sign(key, payload []byte) string {
@@ -104,7 +111,12 @@ func (r *Responder) Handle(ctx context.Context, payload, sig string) []store.Act
 	}
 	// last, so the alert can say what actually happened
 	if notifyTarget != "" && !alreadyHandled(done) {
-		done = append(done, r.alert(ctx, d, mode, done))
+		if r.quiet(d, done) {
+			done = append(done, r.record1(ctx, store.Action{DecisionID: d.DecisionID, Type: "notify",
+				Target: d.Verdict, Result: "skipped", Detail: "repeat alert for " + d.KeyValue}))
+		} else {
+			done = append(done, r.alert(ctx, d, mode, done))
+		}
 	}
 	return done
 }
@@ -199,6 +211,28 @@ func (r *Responder) alert(ctx context.Context, d Decision, mode store.Mode, done
 		act.Result, act.Detail = "failed", err.Error()
 	}
 	return r.record1(ctx, act)
+}
+
+func (r *Responder) quiet(d Decision, done []store.Action) bool {
+	if r.AlertQuiet <= 0 {
+		return false
+	}
+	for _, a := range done {
+		if a.Result == "applied" {
+			return false
+		}
+	}
+	key := d.Verdict + "|" + d.KeyField + "=" + d.KeyValue
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.lastAlert == nil {
+		r.lastAlert = map[string]time.Time{}
+	}
+	if last, ok := r.lastAlert[key]; ok && r.now().Sub(last) < r.AlertQuiet {
+		return true
+	}
+	r.lastAlert[key] = r.now()
+	return false
 }
 
 // alreadyHandled is true when every action was skipped because an earlier
