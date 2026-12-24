@@ -135,19 +135,22 @@ func TestBadSignatureRefused(t *testing.T) {
 
 func TestLadderEscalatesRepeatOffenders(t *testing.T) {
 	g := newRig(t, store.Enforce, "")
-	want := []time.Duration{time.Hour, 24 * time.Hour, 168 * time.Hour, 168 * time.Hour}
+	cfg := g.r.Guard.Config()
+	cfg.Ladder = []time.Duration{time.Minute, 10 * time.Minute, time.Hour}
+	g.r.Guard = policy.NewGuard(cfg)
+	want := []time.Duration{time.Minute, 10 * time.Minute, time.Hour, time.Hour}
 	for i, w := range want {
 		g.handle(decision("block", "src_ip", "8.8.4.4", "block_ip:8.8.4.4"))
 		if g.fw.Bans[ip] != w {
 			t.Fatalf("ban %d: %s, want %s", i+1, g.fw.Bans[ip], w)
 		}
-		g.now = g.now.Add(2 * time.Hour)
+		g.now = g.now.Add(w + time.Minute) // comes back after the ban expires
 	}
 	// bans older than the 7-day window no longer count
 	g.now = g.now.Add(8 * 24 * time.Hour)
 	g.handle(decision("block", "src_ip", "8.8.4.4", "block_ip:8.8.4.4"))
-	if g.fw.Bans[ip] != time.Hour {
-		t.Fatalf("after 8 quiet days: %s, want 1h", g.fw.Bans[ip])
+	if g.fw.Bans[ip] != time.Minute {
+		t.Fatalf("after 8 quiet days: %s, want the first step again", g.fw.Bans[ip])
 	}
 }
 
@@ -261,6 +264,34 @@ func TestUnknownActionRefused(t *testing.T) {
 	g := newRig(t, store.Enforce, "")
 	acts := g.handle(decision("block", "src_ip", "8.8.4.4", "wipe_disk:all"))
 	if results(acts) != "wipe_disk=refused" {
+		t.Fatalf("got %s", results(acts))
+	}
+}
+
+func TestSeveralRulesOnOneAttackBanOnce(t *testing.T) {
+	// R1, R3 and R7 fired on the same Hydra burst: found in the lab, where each
+	// decision used to push the IP one step up the ladder (1h, 24h, 7d).
+	g := newRig(t, store.Enforce, "")
+	for i := 0; i < 3; i++ {
+		g.handle(decision("block", "src_ip", "8.8.4.4", "block_ip:8.8.4.4", "notify:x"))
+		g.now = g.now.Add(10 * time.Millisecond)
+	}
+	if g.fw.Bans[ip] != time.Hour {
+		t.Fatalf("ban = %s, want 1h", g.fw.Bans[ip])
+	}
+	if len(g.alerts.got) != 1 {
+		t.Fatalf("%d alerts for one attack, want 1", len(g.alerts.got))
+	}
+	if n := len(g.st.History["8.8.4.4"]); n != 1 {
+		t.Fatalf("ban history has %d entries, want 1", n)
+	}
+}
+
+func TestAccountLockStillHappensWhenIPAlreadyBanned(t *testing.T) {
+	g := newRig(t, store.Enforce, "")
+	g.handle(decision("block", "src_ip", "8.8.4.4", "block_ip:8.8.4.4", "notify:x"))
+	acts := g.handle(decision("block", "src_ip", "8.8.4.4", "block_ip:8.8.4.4", "lock_account:alice", "notify:x"))
+	if results(acts) != "block_ip=skipped lock_account=applied notify=applied" {
 		t.Fatalf("got %s", results(acts))
 	}
 }

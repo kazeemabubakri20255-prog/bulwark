@@ -42,6 +42,7 @@ type State interface {
 	Mode(ctx context.Context) (Mode, error)
 	SetMode(ctx context.Context, m Mode) error
 	PriorBans(ctx context.Context, ip string, since time.Time) (int, error)
+	ActiveUntil(ctx context.Context, ip string) (time.Time, bool, error)
 	RecordBan(ctx context.Context, ip string, at time.Time, ttl time.Duration) error
 	ClearBan(ctx context.Context, ip string) error
 	Audit(ctx context.Context, a Action) error
@@ -78,6 +79,21 @@ func (s *Redis) SetMode(ctx context.Context, m Mode) error {
 func (s *Redis) PriorBans(ctx context.Context, ip string, since time.Time) (int, error) {
 	n, err := s.R.ZCount(ctx, keyBanHistory+ip, fmt.Sprint(since.Unix()), "+inf").Result()
 	return int(n), err
+}
+
+func (s *Redis) ActiveUntil(ctx context.Context, ip string) (time.Time, bool, error) {
+	v, err := s.R.HGet(ctx, KeyActiveBans, ip).Result()
+	if err == redis.Nil {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return time.Time{}, false, nil
+	}
+	return t, true, nil
 }
 
 func (s *Redis) RecordBan(ctx context.Context, ip string, at time.Time, ttl time.Duration) error {
@@ -141,6 +157,13 @@ func (s *Memory) PriorBans(_ context.Context, ip string, since time.Time) (int, 
 		}
 	}
 	return n, nil
+}
+
+func (s *Memory) ActiveUntil(_ context.Context, ip string) (time.Time, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.Active[ip]
+	return t, ok, nil
 }
 
 func (s *Memory) RecordBan(_ context.Context, ip string, at time.Time, ttl time.Duration) error {

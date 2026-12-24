@@ -103,7 +103,7 @@ func (r *Responder) Handle(ctx context.Context, payload, sig string) []store.Act
 		}
 	}
 	// last, so the alert can say what actually happened
-	if notifyTarget != "" {
+	if notifyTarget != "" && !alreadyHandled(done) {
 		done = append(done, r.alert(ctx, d, mode, done))
 	}
 	return done
@@ -114,6 +114,12 @@ func (r *Responder) block(ctx context.Context, d Decision, target string, mode s
 	ip, err := r.Guard.CheckTarget(target)
 	if err != nil {
 		act.Result, act.Detail = "refused", err.Error()
+		return r.record1(ctx, act)
+	}
+	// Several rules usually fire on the same attack within milliseconds. Only the
+	// first one bans; the rest must not push the IP up the ladder.
+	if until, ok, err := r.State.ActiveUntil(ctx, ip.String()); err == nil && ok && until.After(r.now()) {
+		act.Result, act.Detail = "skipped", "already banned until "+until.UTC().Format(time.RFC3339)
 		return r.record1(ctx, act)
 	}
 	prior, err := r.State.PriorBans(ctx, ip.String(), r.now().Add(-r.Guard.Config().LadderWindow))
@@ -193,6 +199,20 @@ func (r *Responder) alert(ctx context.Context, d Decision, mode store.Mode, done
 		act.Result, act.Detail = "failed", err.Error()
 	}
 	return r.record1(ctx, act)
+}
+
+// alreadyHandled is true when every action was skipped because an earlier
+// decision already banned the IP: the human was told then.
+func alreadyHandled(done []store.Action) bool {
+	if len(done) == 0 {
+		return false
+	}
+	for _, a := range done {
+		if a.Result != "skipped" || !strings.HasPrefix(a.Detail, "already banned") {
+			return false
+		}
+	}
+	return true
 }
 
 func BuildAlert(d Decision, mode store.Mode, done []store.Action) notify.Alert {

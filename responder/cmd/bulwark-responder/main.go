@@ -68,8 +68,10 @@ func build(log *slog.Logger) (*respond.Responder, *redis.Client, error) {
 	}
 
 	var channels []notify.Notifier
-	if u := os.Getenv("NTFY_URL"); u != "" {
-		channels = append(channels, notify.Ntfy{URL: u})
+	for _, u := range strings.Split(os.Getenv("NTFY_URL"), ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			channels = append(channels, notify.Ntfy{URL: u})
+		}
 	}
 	if u := os.Getenv("DISCORD_WEBHOOK_URL"); u != "" {
 		channels = append(channels, notify.Discord{WebhookURL: u})
@@ -172,7 +174,8 @@ const usage = `usage: bulwark-responder ctl <command>
   mode [enforce|dry-run|paused]   show or set the mode
   unblock <ip>                    remove a ban (recorded as a false positive)
   unlock <username>               unlock an account
-  status                          mode, active bans, recent actions`
+  status                          mode, active bans, recent actions
+  health                          exit 1 if the daemon's heartbeat is stale`
 
 func ctl(ctx context.Context, r *respond.Responder, rdb *redis.Client, args []string) error {
 	actor := env("BULWARK_ACTOR", "cli")
@@ -208,6 +211,12 @@ func ctl(ctx context.Context, r *respond.Responder, rdb *redis.Client, args []st
 		return r.Unlock(ctx, args[1], actor)
 	case "status":
 		return status(ctx, r, rdb)
+	case "health":
+		ts, err := rdb.Get(ctx, heartbeatKey).Int64()
+		if err != nil || time.Since(time.Unix(ts, 0)) > 15*time.Second {
+			return errors.New("no recent heartbeat")
+		}
+		return nil
 	}
 	return errors.New(usage)
 }
