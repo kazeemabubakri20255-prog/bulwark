@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -33,9 +35,15 @@ def _parse_ts(value: str) -> float:
 
 class Scorer:
     def __init__(
-        self, r: redis.Redis, enricher: Enricher, cfg: ScoringConfig, consumer: str
+        self,
+        r: redis.Redis,
+        enricher: Enricher,
+        cfg: ScoringConfig,
+        consumer: str,
+        signing_key: bytes = b"",
     ) -> None:
         self.r = r
+        self.signing_key = signing_key
         self.enricher = enricher
         self.cfg = cfg
         self.consumer = consumer
@@ -104,9 +112,14 @@ class Scorer:
                 log.exception("could not score %s", entry_id)
                 pipe.xack(STREAM_IN, GROUP, entry_id)
                 continue
-            pipe.xadd(
-                STREAM_OUT, {"decision": decision.to_json()}, maxlen=100_000, approximate=True
-            )
+            payload = decision.to_json()
+            fields = {"decision": payload}
+            if self.signing_key:
+                # the responder refuses decisions without a valid signature
+                fields["sig"] = hmac.new(
+                    self.signing_key, payload.encode(), hashlib.sha256
+                ).hexdigest()
+            pipe.xadd(STREAM_OUT, fields, maxlen=100_000, approximate=True)
             log.info("DECISION %s", decision.summary)
             pipe.xack(STREAM_IN, GROUP, entry_id)
         pipe.execute()
@@ -180,7 +193,14 @@ def main() -> None:
         len(enricher.tor.ips),
         len(enricher.allowlist.nets),
     )
-    scorer = Scorer(r, enricher, cfg, consumer=os.environ.get("CONSUMER", socket.gethostname()))
+    key = os.environ.get("SIGNING_KEY", "").encode()
+    if not key:
+        log.warning(
+            "SIGNING_KEY not set: decisions go out unsigned and the responder will refuse them"
+        )
+    scorer = Scorer(
+        r, enricher, cfg, consumer=os.environ.get("CONSUMER", socket.gethostname()), signing_key=key
+    )
     signal.signal(signal.SIGTERM, scorer.stop)
     signal.signal(signal.SIGINT, scorer.stop)
     scorer.run()
