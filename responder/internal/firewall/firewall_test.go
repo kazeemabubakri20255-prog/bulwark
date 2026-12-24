@@ -1,0 +1,63 @@
+package firewall
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"strings"
+	"testing"
+	"time"
+)
+
+func fake() (*NFT, *[]string) {
+	var calls []string
+	n := NewNFT("inet", "bulwark")
+	n.run = func(_ context.Context, args ...string) ([]byte, error) {
+		calls = append(calls, strings.Join(args, " "))
+		if args[0] == "delete" {
+			return []byte("Error: Could not process rule: No such file or directory"), errors.New("exit status 1")
+		}
+		return nil, nil
+	}
+	return n, &calls
+}
+
+func TestBanCommands(t *testing.T) {
+	n, calls := fake()
+	if err := n.Ban(context.Background(), netip.MustParseAddr("203.0.113.9"), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"delete element inet bulwark blocklist_v4 { 203.0.113.9 }",
+		"add element inet bulwark blocklist_v4 { 203.0.113.9 timeout 3600s }",
+	}
+	if strings.Join(*calls, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s", strings.Join(*calls, "\n"))
+	}
+}
+
+func TestBanV6UsesV6Set(t *testing.T) {
+	n, calls := fake()
+	_ = n.Ban(context.Background(), netip.MustParseAddr("2001:db8::9"), 24*time.Hour)
+	if !strings.Contains((*calls)[1], "blocklist_v6 { 2001:db8::9 timeout 86400s }") {
+		t.Fatalf("got %q", (*calls)[1])
+	}
+}
+
+func TestBanErrorIncludesNftOutput(t *testing.T) {
+	n := NewNFT("inet", "bulwark")
+	n.run = func(_ context.Context, args ...string) ([]byte, error) {
+		return []byte("Error: No such file or directory; did you mean table 'bulwark'"), errors.New("exit status 1")
+	}
+	err := n.Ban(context.Background(), netip.MustParseAddr("203.0.113.9"), time.Hour)
+	if err == nil || !strings.Contains(err.Error(), "did you mean") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestRejectsTinyTTL(t *testing.T) {
+	n, _ := fake()
+	if err := n.Ban(context.Background(), netip.MustParseAddr("203.0.113.9"), 0); err == nil {
+		t.Fatal("zero ttl accepted (nft would make the ban permanent)")
+	}
+}
