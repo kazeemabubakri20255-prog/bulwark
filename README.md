@@ -12,7 +12,7 @@ reason, so you can see why something was blocked. It all runs in a Docker lab.
 **Status:** v1.0. All six phases are done and `make eval` meets every v1
 target (results below). The [design doc](docs/DESIGN.md) has the full design.
 
-![Dashboard during three live attacks: new attacks from Singapore, Germany and India, bans in seconds, then the case page with every point of the score](docs/img/demo.gif)
+![Bulwark dashboard: each row is an attacker, each tick a login attempt, and the bar is the moment it was banned at the firewall. Then a case file with every point of the score.](docs/img/demo.gif)
 
 ## Quick start
 
@@ -113,12 +113,21 @@ and they expire even if Bulwark is down. Modes: enforce, dry-run, paused.
 Every action goes to an audit stream. See
 [ADR 0005](docs/adr/0005-responder-on-the-firewall-host.md).
 
-**Dashboard.** A Next.js app over a FastAPI + Postgres case store. Live
-attack map, cases with the reason behind every point of the score, bans and
-controls (unblock, unlock, mode), and metrics. Buttons don't touch the
+**Dashboard.** A Next.js app over a FastAPI + Postgres case store, designed
+as an evidence ledger rather than a generic SOC screen. The live view is a
+tape: one row per source, one tick per login attempt, and a solid bar over
+the row from the moment it was banned at the firewall. Every case opens as a
+file: a real-time timeline, the score as a ledger with the reason for each
+point, the source, the evidence and the chain of custody. Bans and controls
+(release, unlock, mode switch) and metrics complete it. Buttons don't touch the
 firewall directly: they send signed commands that the responder checks and
 runs like its own `ctl` commands. The dashboard listens on localhost only.
 See [ADR 0006](docs/adr/0006-case-store-and-dashboard-controls.md).
+
+**Old evidence never bans.** After downtime, a backlog of old events still
+fills the rule windows but raises no detection, and the responder refuses to
+act on any decision whose evidence is over 10 minutes old. See
+[ADR 0008](docs/adr/0008-old-evidence-never-bans.md).
 
 ## Results
 
@@ -133,26 +142,26 @@ From `make eval`, which runs all eight scenarios from the design doc on a fresh
 lab ([simulator/](simulator/), full output in [results/](results/)):
 
 <!-- eval:start -->
-Run 2026-12-25 10:08 UTC on a fresh lab, responder in enforce mode, real traffic.
+Run 2026-12-25 19:36 UTC on a fresh lab, responder in enforce mode, real traffic.
 
 | Metric | v1 target | Measured | |
 | --- | --- | --- | --- |
 | Time to detect | under 10 s from the qualifying event, every attack | max 0.5 s | pass |
-| Time to block | under 15 s from the first attempt (S1, S4, S5) | max 6.8 s, median 0.5 s | pass |
+| Time to block | under 15 s from the first attempt (S1, S4, S5) | max 5.9 s, median 0.6 s | pass |
 | Attempts before block | under 15 for S1 | 12 | pass |
 | Detection rate | 5 of 5 attacks (S1–S5) | 5 of 5 | pass |
 | Benign auto-blocks | 0 during S6–S8 | 0 | pass |
 
 | Scenario | Expected | Rules | Verdict | Score | Detect | Block | Attempts | |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| S1 Hydra fast brute force | block | R1 | block | 85 | 0.5 s | 6.77 s | 12 | pass |
-| S2 Slow password spray | block or escalate | R3 R4 | block | 80 | 0.51 s | 20.62 s | 5 | pass |
-| S3 Distributed attack, 10 IPs on one account | escalate | R4 | escalate | 70 | 0.48 s | – | – | pass |
-| S4 Credential stuffing | block | R1 R3 R5 R7 | block | 100 | 0.45 s | 0.52 s | 20 | pass |
-| S5 Brute force that ends in the right password | block, lock account | R1 R6 | block + lock | 100 | 0.37 s | 0.53 s | 13 | pass |
+| S1 Hydra fast brute force | block | R1 | block | 85 | 0.49 s | 5.91 s | 12 | pass |
+| S2 Slow password spray | block or escalate | R3 R4 | block | 80 | 0.51 s | 20.66 s | 5 | pass |
+| S3 Distributed attack, 10 IPs on one account | escalate | R4 | escalate | 70 | 0.3 s | – | – | pass |
+| S4 Credential stuffing | block | R1 R3 R5 | block | 100 | 0.37 s | 0.55 s | 18 | pass |
+| S5 Brute force that ends in the right password | block, lock account | R1 R6 | block + lock | 100 | 0.1 s | 0.54 s | 13 | pass |
 | S6 User mistypes 5 times, then logs in | ignore | – | none | – | – | – | – | pass |
 | S7 20 users behind one NAT IP, some typos | ignore | – | none | – | – | – | – | pass |
-| S8 Client retrying an old password | log or escalate, never block | R2 | log | 30 | 0.51 s | – | – | pass |
+| S8 Client retrying an old password | log or escalate, never block | R2 | log | 30 | 0.52 s | – | – | pass |
 
 Detect: from the event that crossed the rule's threshold to the detection. Block: from the attacker's first attempt to the nftables ban. Attempts: logins the attacker got in before the ban.
 <!-- eval:end -->
