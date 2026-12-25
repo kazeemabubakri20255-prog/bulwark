@@ -114,7 +114,10 @@ Every action goes to an audit stream. See
 [ADR 0005](docs/adr/0005-responder-on-the-firewall-host.md).
 
 **Dashboard.** A Next.js app over a FastAPI + Postgres case store, designed
-as an evidence ledger rather than a generic SOC screen. The live view is a
+as an evidence file rather than a generic dark SOC screen: oxblood and cream
+paper, with colour used like pens on a document (green for normal logins,
+blue for review, red for bans). Type is Redaction, a serif made for legal
+documents, with Schibsted Grotesk and Courier Prime. The live view is a
 tape: one row per source, one tick per login attempt, and a solid bar over
 the row from the moment it was banned at the firewall. Every case opens as a
 file: a real-time timeline, the score as a ledger with the reason for each

@@ -15,6 +15,7 @@ export default async function MetricsPage() {
 
   return (
     <main className="page">
+      <div className="band">
       <div className="slate">
         <span className="cap">Metrics</span>
         <span className="cap">Cases <b>{m.cases}</b></span>
@@ -24,6 +25,7 @@ export default async function MetricsPage() {
         <h1 className="display">Metrics</h1>
         <p>How fast Bulwark acts and how often it&apos;s wrong, from every case in the store. The full S1–S8 evaluation lives in results/eval.md.</p>
       </header>
+      </div>
 
       <div className="stats">
         <div className="stat"><span className="cap">Median time to ban</span><span className="display">{m.ttb.median_s?.toFixed(1) ?? "–"}<small>s</small></span></div>
@@ -33,25 +35,25 @@ export default async function MetricsPage() {
       </div>
 
       <section className="sec" aria-labelledby="ttb-h">
-        <div className="sec-head"><h2 id="ttb-h"><span>01</span>Time to ban, one mark per ban</h2><span className="cap">first attempt → firewall rule · target {TARGET_S}s</span></div>
+        <div className="sec-head"><h2 id="ttb-h">Time to ban, one mark per ban</h2><span className="cap">first attempt → firewall rule · target {TARGET_S}s</span></div>
         {blocks.length === 0 ? <p className="cap">No bans yet.</p> : (
           <div className="strip">
             <svg viewBox="0 0 1000 120" preserveAspectRatio="none" role="img"
               aria-label={`${blocks.length} bans, median ${seconds(m.ttb.median_s)}, target ${TARGET_S} seconds`}>
-              <rect x={x(TARGET_S)} y="0" width={1000 - x(TARGET_S)} height="88" fill="#181715" />
-              <line x1="0" x2="1000" y1="88" y2="88" stroke="#3a3732" vectorEffect="non-scaling-stroke" />
-              <line x1={x(TARGET_S)} x2={x(TARGET_S)} y1="0" y2="88" stroke="#e8392a" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+              <rect x={x(TARGET_S)} y="0" width={1000 - x(TARGET_S)} height="88" fill="#efe5d3" />
+              <line x1="0" x2="1000" y1="88" y2="88" stroke="#c9b89c" vectorEffect="non-scaling-stroke" />
+              <line x1={x(TARGET_S)} x2={x(TARGET_S)} y1="0" y2="88" stroke="#c9321c" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
               {blocks.map((b, i) => (
-                <line key={b.case_id} x1={x(b.ttb_s)} x2={x(b.ttb_s)} y1={20 + (i % 4) * 14} y2="80" stroke="#ede9e2" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                <line key={b.case_id} x1={x(b.ttb_s)} x2={x(b.ttb_s)} y1={20 + (i % 4) * 14} y2="80" stroke="#22150f" strokeWidth="2" vectorEffect="non-scaling-stroke" />
               ))}
               {m.ttb.median_s != null && (
-                <line x1={x(m.ttb.median_s)} x2={x(m.ttb.median_s)} y1="0" y2="88" stroke="#e7b431" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                <line x1={x(m.ttb.median_s)} x2={x(m.ttb.median_s)} y1="0" y2="88" stroke="#2b4c9b" strokeWidth="1" vectorEffect="non-scaling-stroke" />
               )}
             </svg>
             <div className="cap" style={{ position: "absolute", left: 0, top: 96 }}>0s</div>
             <div className="cap" style={{ position: "absolute", left: `${(TARGET_S / axisMax) * 100}%`, top: 96, transform: "translateX(-50%)", color: "var(--hot)" }}>{TARGET_S}s target</div>
             {m.ttb.median_s != null && (
-              <div className="cap" style={{ position: "absolute", left: `${(m.ttb.median_s / axisMax) * 100}%`, top: -18, transform: "translateX(-50%)", color: "var(--amber)" }}>median</div>
+              <div className="cap" style={{ position: "absolute", left: `${(m.ttb.median_s / axisMax) * 100}%`, top: -18, transform: "translateX(-50%)", color: "var(--blue)" }}>median</div>
             )}
           </div>
         )}
@@ -59,7 +61,7 @@ export default async function MetricsPage() {
 
       <div className="cols cols-2e">
         <section className="sec" aria-labelledby="rules-h">
-          <div className="sec-head"><h2 id="rules-h"><span>02</span>Detections by rule</h2></div>
+          <div className="sec-head"><h2 id="rules-h">Detections by rule</h2></div>
           <div className="bars">
             {m.rules.map((r) => (
               <Row key={r.rule_id} label={r.rule_id} width={(r.n / maxRule) * 100} value={r.n} />
@@ -67,7 +69,7 @@ export default async function MetricsPage() {
           </div>
         </section>
         <section className="sec" aria-labelledby="recent-h">
-          <div className="sec-head"><h2 id="recent-h"><span>03</span>Latest bans</h2></div>
+          <div className="sec-head"><h2 id="recent-h">Latest bans</h2></div>
           <table className="t">
             <thead><tr><th scope="col">Case</th><th scope="col">IP</th><th scope="col">Rules</th><th scope="col" style={{ textAlign: "right" }}>Time</th></tr></thead>
             <tbody>
@@ -85,7 +87,7 @@ export default async function MetricsPage() {
       </div>
 
       <section className="sec" aria-labelledby="act-h">
-        <div className="sec-head"><h2 id="act-h"><span>04</span>Actions taken</h2></div>
+        <div className="sec-head"><h2 id="act-h">Actions taken</h2></div>
         <div className="scroll-x">
           <table className="t">
             <thead><tr><th scope="col">Action</th><th scope="col">Result</th><th scope="col" style={{ textAlign: "right" }}>Count</th></tr></thead>

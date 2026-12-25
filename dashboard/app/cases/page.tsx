@@ -18,6 +18,7 @@ export default async function Cases({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <main className="page">
+      <div className="band">
       <div className="slate">
         <span className="cap">Cases</span>
         <span className="cap">Showing <b>{cases.length}</b></span>
@@ -27,6 +28,7 @@ export default async function Cases({ searchParams }: { searchParams: Promise<{ 
         <h1 className="display">Cases</h1>
         <p>Every decision Bulwark made, including the ones it only logged. Open a case to see each point of its score and every action taken.</p>
       </header>
+      </div>
       <nav className="filters" aria-label="Filter by verdict">
         {FILTERS.map((f) => (
           <Link key={f.label} href={f.query ? `/cases?${f.query}` : "/cases"} aria-current={f.query === query ? "page" : undefined}>{f.label}</Link>
@@ -44,9 +46,9 @@ export default async function Cases({ searchParams }: { searchParams: Promise<{ 
             <tbody>
               {cases.map((c) => (
                 <tr key={c.id}>
-                  <td className="serif" style={{ fontSize: 16, color: "var(--paper-2)" }}>{caseNo(c.id)}</td>
+                  <td className="serif" style={{ fontSize: 18, color: "var(--ink-3)" }}>{caseNo(c.id)}</td>
                   <td><span className={`tag ${c.label === "false_positive" ? "fp" : c.verdict}`}>{c.label === "false_positive" ? "Released" : verdictLabel[c.verdict]}</span></td>
-                  <td><Link href={`/cases/${c.id}`} className="mono" style={{ color: "var(--paper)" }}>{c.key_value}</Link>
+                  <td><Link href={`/cases/${c.id}`} className="mono" style={{ color: "var(--ink)", fontWeight: 700 }}>{c.key_value}</Link>
                     {c.key_field !== "src_ip" && <span className="cap"> {c.key_field}</span>}</td>
                   <td className="mono">{c.score}</td>
                   <td className="mono dim">{c.rules.join(" ")}</td>

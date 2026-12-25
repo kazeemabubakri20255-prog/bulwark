@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { Tape as TapeData } from "@/lib/api";
+import { verdictLabel } from "@/lib/format";
 
 const W = 1000;
 const TICK: Record<string, { y1: number; y2: number; colour: string; width: number }> = {
-  failure: { y1: 9, y2: 27, colour: "#b8b2a8", width: 1.25 },
-  invalid_user: { y1: 13, y2: 23, colour: "#7c776e", width: 1.25 },
-  success: { y1: 3, y2: 33, colour: "#e7b431", width: 2 },
+  failure: { y1: 9, y2: 27, colour: "#2a1d19", width: 1.25 },
+  invalid_user: { y1: 13, y2: 23, colour: "#8a7a6c", width: 1.25 },
+  success: { y1: 4, y2: 32, colour: "#2f7a68", width: 2 },
 };
 
 function axis(window_s: number): { at: number; label: string }[] {
@@ -23,7 +24,7 @@ export function Tape({ data }: { data?: TapeData }) {
   if (data.sources.length === 0) {
     return (
       <div className="tape-empty">
-        <p className="display" style={{ fontSize: 48 }}>Quiet.</p>
+        <p className="display" style={{ fontSize: 44 }}>All quiet.</p>
         <p className="cap" style={{ marginTop: 10 }}>No logins in the last {data.window_s / 60} minutes. Run make attacker to see one.</p>
       </div>
     );
@@ -52,7 +53,7 @@ export function Tape({ data }: { data?: TapeData }) {
             </div>
             <div className="track">
               <svg viewBox={`0 0 ${W} 36`} preserveAspectRatio="none" aria-hidden="true">
-                <line x1="0" x2={W} y1="18" y2="18" stroke="#262420" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                <line x1="0" x2={W} y1="18" y2="18" stroke="#d9ccb6" strokeWidth="1" vectorEffect="non-scaling-stroke" />
                 {s.events.map(([t, outcome], i) => {
                   const k = TICK[outcome] ?? TICK.failure;
                   const x = (t / w) * W;
@@ -69,8 +70,8 @@ export function Tape({ data }: { data?: TapeData }) {
               )}
             </div>
             <div className="tape-verdict">
-              {s.verdict ? <span className={`tag ${s.verdict}`}>{s.verdict === "escalate" ? "Review" : s.verdict}</span>
-                : <span className="tag none">Clean</span>}
+              {s.verdict ? <span className={`tag ${s.verdict}`}>{verdictLabel[s.verdict]}</span>
+                : <span className="tag clean">Clean</span>}
               <span className="cap">{s.events.length} tries{ttb != null ? ` · ${ttb.toFixed(1)}s` : ""}</span>
             </div>
           </div>
@@ -83,10 +84,10 @@ export function Tape({ data }: { data?: TapeData }) {
 export function TapeLegend() {
   return (
     <div className="legend cap">
-      <span><i style={{ width: 2, height: 14, background: "#b8b2a8" }} />Failed login</span>
-      <span><i style={{ width: 2, height: 9, background: "#7c776e" }} />Unknown user</span>
-      <span><i style={{ width: 3, height: 18, background: "#e7b431" }} />Success</span>
-      <span><i style={{ width: 22, height: 10, background: "var(--paper)", borderLeft: "3px solid var(--hot)" }} />Banned at the edge</span>
+      <span><i style={{ width: 2, height: 14, background: "#2a1d19" }} />Failed login</span>
+      <span><i style={{ width: 2, height: 9, background: "#8a7a6c" }} />Unknown user</span>
+      <span><i style={{ width: 3, height: 18, background: "#2f7a68" }} />Successful login</span>
+      <span><i style={{ width: 22, height: 10, background: "var(--oxblood)", borderLeft: "3px solid var(--hot)" }} />Banned at the edge</span>
     </div>
   );
 }

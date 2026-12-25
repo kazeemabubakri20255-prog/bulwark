@@ -37,6 +37,7 @@ export default function BansPage() {
 
   return (
     <main className="page">
+      <div className="band">
       <div className="slate">
         <span className="cap">Bans</span>
         <span className="cap">Active <b>{data?.bans.length ?? "–"}</b></span>
@@ -47,9 +48,10 @@ export default function BansPage() {
         <h1 className="display">Bans</h1>
         <p>Who is shut out right now, and the switches that control the responder. Every change here is signed, sent to the responder and written to the case&apos;s chain of custody.</p>
       </header>
+      </div>
 
       <section className="sec" aria-labelledby="mode-h">
-        <div className="sec-head"><h2 id="mode-h"><span>01</span>Responder mode</h2><span className="cap">applies to new attacks</span></div>
+        <div className="sec-head"><h2 id="mode-h">Responder mode</h2><span className="cap">applies to new attacks</span></div>
         <div className="switch" role="radiogroup" aria-labelledby="mode-h">
           {MODES.map((m) => (
             <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={m.id} onClick={() => pick(m.id)}>
@@ -61,7 +63,7 @@ export default function BansPage() {
       </section>
 
       <section className="sec" aria-labelledby="ban-h">
-        <div className="sec-head"><h2 id="ban-h"><span>02</span>Active bans</h2><span className="cap">they expire on their own, even if Bulwark is down</span></div>
+        <div className="sec-head"><h2 id="ban-h">Active bans</h2><span className="cap">they expire on their own, even if Bulwark is down</span></div>
         {data && data.bans.length === 0 ? <p className="cap">Nobody is banned right now.</p> : (
           <div className="scroll-x">
             <table className="t">
@@ -95,7 +97,7 @@ export default function BansPage() {
 
       <div className="cols cols-3">
         <section className="sec" aria-labelledby="cb-h">
-          <div className="sec-head"><h2 id="cb-h"><span>03</span>Circuit breaker</h2><span className="cap">{used} / {limit} this minute</span></div>
+          <div className="sec-head"><h2 id="cb-h">Circuit breaker</h2><span className="cap">{used} / {limit} this minute</span></div>
           <div className="segments" role="meter" aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit} aria-label="Bans in the last minute">
             {Array.from({ length: limit }, (_, i) => (
               <i key={i} className={i < used ? `on ${i >= limit - 3 ? "trip" : i >= limit * 0.6 ? "warn" : ""}` : ""} />
@@ -104,9 +106,9 @@ export default function BansPage() {
           <p className="dim" style={{ fontSize: 13 }}>If {limit} bans happen inside a minute, the responder pauses itself and alerts you. A flood that big is more likely a bug or a spoofed attack than {limit} real attackers.</p>
         </section>
         <section className="sec" aria-labelledby="lock-h">
-          <div className="sec-head"><h2 id="lock-h"><span>04</span>Locked accounts</h2></div>
+          <div className="sec-head"><h2 id="lock-h">Locked accounts</h2></div>
           {data?.locked_accounts.map((l) => (
-            <div key={l.username} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, paddingBottom: 10, borderBottom: "1px solid var(--line)" }}>
+            <div key={l.username} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, paddingBottom: 10, borderBottom: "1px solid var(--rule)" }}>
               <span>
                 <span className="mono" style={{ fontSize: 14 }}>{l.username}</span>
                 {l.case_id && <Link href={`/cases/${l.case_id}`} className="cap"> · № {caseNo(l.case_id)}</Link>}
@@ -117,7 +119,7 @@ export default function BansPage() {
           {data && data.locked_accounts.length === 0 && <p className="cap">No locked accounts.</p>}
         </section>
         <section className="sec" aria-labelledby="allow-h">
-          <div className="sec-head"><h2 id="allow-h"><span>05</span>Never banned</h2></div>
+          <div className="sec-head"><h2 id="allow-h">Never banned</h2></div>
           <div className="chips">{data?.allowlist.map((a) => <span key={a} className="chip">{a}</span>)}</div>
           <p className="dim" style={{ fontSize: 13 }}>Set in BULWARK_ALLOWLIST. Reserved and private ranges are refused too.</p>
         </section>

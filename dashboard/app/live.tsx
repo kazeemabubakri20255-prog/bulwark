@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Origins } from "@/components/origins";
+import { OriginList } from "@/components/origin-list";
 import { Tape, TapeLegend } from "@/components/tape";
 import { usePoll } from "@/components/use-poll";
 import type { AuthEvent, Case, DecisionRow, Overview, Tape as TapeData } from "@/lib/api";
@@ -21,6 +21,7 @@ export function Live() {
 
   return (
     <main className="page">
+      <div className="band">
       <div className="slate">
         <span className="cap">Live</span>
         <span className="cap">Target <b>{o?.target.name ?? "–"}</b></span>
@@ -35,25 +36,26 @@ export function Live() {
             {last?.ttb_s != null ? last.ttb_s.toFixed(2) : "—"}<small>s</small>
           </p>
           <div className="hero-cap">
-            <span className="cap" style={{ color: "var(--paper)" }}>Latest ban, first attempt to firewall rule</span>
+            <span className="cap" style={{ color: "var(--cream)" }}>Latest ban, from first attempt to firewall rule</span>
             {last && (
               <Link href={`/cases/${last.id}`} className="cap">
-                <span className="mono" style={{ color: "var(--paper-2)" }}>{last.key_value}</span> · {last.rules[0]} · score {last.score} →
+                <span className="mono">{last.key_value}</span> · {last.rules[0]} · score {last.score} →
               </Link>
             )}
           </div>
         </div>
         <div className="counters">
-          <div className="counter"><span className="cap">Blocked, 1h</span><span className="display hot">{o?.kpis.blocked ?? "–"}</span></div>
-          <div className="counter"><span className="cap">Needs review</span><span className="display amber">{o?.kpis.review ?? "–"}</span></div>
-          <div className="counter"><span className="cap">Logins / min</span><span className="display">{o?.kpis.attempts_per_min ?? "–"}</span></div>
+          <div className="counter hot"><span className="cap">Blocked in the last hour</span><span className="display">{o?.kpis.blocked ?? "–"}</span></div>
+          <div className="counter review"><span className="cap">Needs a human</span><span className="display">{o?.kpis.review ?? "–"}</span></div>
+          <div className="counter"><span className="cap">Logins per minute</span><span className="display">{o?.kpis.attempts_per_min ?? "–"}</span></div>
           <div className="counter"><span className="cap">Median time to ban</span><span className="display">{o?.kpis.median_ttb_s != null ? <>{o.kpis.median_ttb_s.toFixed(1)}<span className="unit">s</span></> : "–"}</span></div>
         </div>
       </section>
+      </div>
 
       <section className="sec" aria-labelledby="tape-h">
         <div className="sec-head">
-          <h2 id="tape-h"><span>A</span>Tape: one row per source, one tick per login</h2>
+          <h2 id="tape-h">The tape <span className="cap">one row per source, one tick per login, last 5 minutes</span></h2>
           <TapeLegend />
         </div>
         <Tape data={tape.data} />
@@ -61,7 +63,7 @@ export function Live() {
 
       <div className="cols cols-3">
         <section className="sec" aria-labelledby="dec-h">
-          <div className="sec-head"><h2 id="dec-h"><span>B</span>Decisions</h2><Link href="/cases" className="cap">All cases →</Link></div>
+          <div className="sec-head"><h2 id="dec-h">Decisions</h2><Link href="/cases" className="cap">All cases →</Link></div>
           <div className="log">
             {decisions.data?.map((d) => (
               <Link key={d.id} href={`/cases/${d.case_id}`} className="log-row">
@@ -77,7 +79,7 @@ export function Live() {
         </section>
 
         <section className="sec" aria-labelledby="feed-h">
-          <div className="sec-head"><h2 id="feed-h"><span>C</span>Raw logins</h2><span className="cap">ssh · web · api</span></div>
+          <div className="sec-head"><h2 id="feed-h">Raw logins</h2><span className="cap">SSH, web and API</span></div>
           <div className="scroll-x">
             <table className="feed">
               <tbody>
@@ -85,9 +87,9 @@ export function Live() {
                   <tr key={e.event_id}>
                     <td className="dimmer">{clock(e.ts, true)}</td>
                     <td>{e.surface}</td>
-                    <td style={{ color: "var(--paper)" }}>{e.src_ip}</td>
+                    <td style={{ color: "var(--ink)", fontWeight: 700 }}>{e.src_ip}</td>
                     <td>{e.username}</td>
-                    <td className={e.outcome === "success" ? "amber" : e.outcome === "invalid_user" ? "dimmer" : ""}>{OUTCOME[e.outcome] ?? e.outcome}</td>
+                    <td className={e.outcome === "success" ? "ok" : e.outcome === "invalid_user" ? "dimmer" : ""}>{OUTCOME[e.outcome] ?? e.outcome}</td>
                   </tr>
                 ))}
               </tbody>
@@ -96,8 +98,8 @@ export function Live() {
         </section>
 
         <section className="sec" aria-labelledby="org-h">
-          <div className="sec-head"><h2 id="org-h"><span>D</span>Origins, 1h</h2><span className="cap">red = banned</span></div>
-          <Origins data={o} />
+          <div className="sec-head"><h2 id="org-h">Where it came from</h2><span className="cap">last hour</span></div>
+          <OriginList data={o} />
         </section>
       </div>
     </main>
