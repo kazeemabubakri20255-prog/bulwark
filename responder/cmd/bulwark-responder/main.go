@@ -42,6 +42,13 @@ func env(key, def string) string {
 	return def
 }
 
+func envDuration(key string, def time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(key)); err == nil {
+		return d
+	}
+	return def
+}
+
 func build(log *slog.Logger) (*respond.Responder, *redis.Client, error) {
 	opt, err := redis.ParseURL(env("REDIS_URL", "redis://redis:6379/0"))
 	if err != nil {
@@ -88,14 +95,15 @@ func build(log *slog.Logger) (*respond.Responder, *redis.Client, error) {
 	}
 
 	r := &respond.Responder{
-		Guard:      policy.NewGuard(cfg),
-		Firewall:   firewall.NewNFT(env("NFT_FAMILY", "inet"), env("NFT_TABLE", "bulwark")),
-		State:      &store.Redis{R: rdb, DefaultMode: defaultMode},
-		Alerts:     notify.Fanout{Notifiers: channels, Log: log},
-		SigningKey: []byte(key),
-		Log:        log,
-		AlertQuiet: 10 * time.Minute,
-		CommandKey: []byte(os.Getenv("COMMAND_KEY")),
+		Guard:          policy.NewGuard(cfg),
+		Firewall:       firewall.NewNFT(env("NFT_FAMILY", "inet"), env("NFT_TABLE", "bulwark")),
+		State:          &store.Redis{R: rdb, DefaultMode: defaultMode},
+		Alerts:         notify.Fanout{Notifiers: channels, Log: log},
+		SigningKey:     []byte(key),
+		Log:            log,
+		AlertQuiet:     10 * time.Minute,
+		CommandKey:     []byte(os.Getenv("COMMAND_KEY")),
+		MaxEvidenceAge: envDuration("MAX_EVIDENCE_AGE", 10*time.Minute),
 		Feedback: func(ctx context.Context, ip, actor string) error {
 			return rdb.XAdd(ctx, &redis.XAddArgs{Stream: streamFeedback, Values: map[string]any{
 				"ip": ip, "label": "false_positive", "actor": actor, "at": time.Now().UTC().Format(time.RFC3339),

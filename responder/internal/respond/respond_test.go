@@ -321,3 +321,28 @@ func TestThrottleNeverHidesANewAction(t *testing.T) {
 		t.Fatalf("lock alert was throttled: %d alerts", len(g.alerts.got))
 	}
 }
+
+func TestStaleEvidenceIsRecordedNotActedOn(t *testing.T) {
+	g := newRig(t, store.Enforce, "")
+	g.r.MaxEvidenceAge = 10 * time.Minute
+	var d map[string]any
+	_ = json.Unmarshal([]byte(decision("block", "src_ip", ip.String(), "block_ip:"+ip.String(), "lock_account:alice", "notify:block")), &d)
+	d["evidence_last_seen"] = g.now.Add(-3 * time.Hour).Format(time.RFC3339Nano)
+	b, _ := json.Marshal(d)
+	acts := g.handle(string(b))
+	if got := results(acts); got != "block_ip=skipped lock_account=skipped" {
+		t.Fatalf("actions = %s", got)
+	}
+	if _, banned := g.fw.Bans[ip]; banned {
+		t.Fatal("banned on stale evidence")
+	}
+	if !strings.Contains(acts[0].Detail, "stale evidence") {
+		t.Fatalf("detail = %q", acts[0].Detail)
+	}
+
+	d["evidence_last_seen"] = g.now.Add(-time.Minute).Format(time.RFC3339Nano)
+	b, _ = json.Marshal(d)
+	if got := results(g.handle(string(b))); !strings.HasPrefix(got, "block_ip=applied") {
+		t.Fatalf("fresh evidence: %s", got)
+	}
+}
