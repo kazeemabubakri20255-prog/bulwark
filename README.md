@@ -9,9 +9,12 @@ reason, so you can see why something was blocked. It all runs in a Docker lab.
 
 ![architecture](docs/img/architecture.png)
 
-**Status:** phases 1–4 of 6 are done: pipeline, detection, scoring and the
-responder that bans IPs at the firewall. Next is the dashboard. The
+**Status:** phases 1–5 of 6 are done: pipeline, detection, scoring, the
+responder that bans IPs at the firewall, and a dashboard with a live attack
+map. Next is the attack simulator and evaluation report. The
 [design doc](docs/DESIGN.md) has the full plan.
+
+![dashboard](docs/img/dashboard.png)
 
 ## Quick start
 
@@ -24,7 +27,10 @@ make lab            # build and start everything
 make smoke          # phase 1 check: events from every surface
 make detect-smoke   # phase 2/3 check: attack the lab, check detections and verdicts
 make respond-smoke  # phase 4 check: real bans, account lock, unblock, kill switch
+make dash-smoke     # phase 5 check: blocks trace to their reasons, dashboard controls work
 ```
+
+Then open the dashboard at http://localhost:3000.
 
 To watch it live, run one of these in another terminal and attack from `make attacker`:
 
@@ -59,6 +65,8 @@ shipper ──► collector (Vector) ──► ingest ──► redis  stream: b
 engine  bulwark:auth       ──► R1–R7       ──► bulwark:detections
 scorer  bulwark:detections ──► enrich+score ──► bulwark:decisions (signed)
 responder (inside edge)    ──► nftables bans, account locks, alerts ──► bulwark:actions
+casestore  all of the above ──► Postgres (cases, decisions, actions, audit log)
+api ◄── dashboard (127.0.0.1:3000)  buttons ──► bulwark:commands (signed) ──► responder
 ```
 
 **Pipeline.** rsyslog tails the sshd and web auth logs and pushes each line to
@@ -106,6 +114,13 @@ and they expire even if Bulwark is down. Modes: enforce, dry-run, paused.
 Every action goes to an audit stream. See
 [ADR 0005](docs/adr/0005-responder-on-the-firewall-host.md).
 
+**Dashboard.** A Next.js app over a FastAPI + Postgres case store. Live
+attack map, cases with the reason behind every point of the score, bans and
+controls (unblock, unlock, mode), and metrics. Buttons don't touch the
+firewall directly: they send signed commands that the responder checks and
+runs like its own `ctl` commands. The dashboard listens on localhost only.
+See [ADR 0006](docs/adr/0006-case-store-and-dashboard-controls.md).
+
 ## Results
 
 From `make respond-smoke`, with real traffic:
@@ -129,12 +144,13 @@ From `make detect-smoke`: 8 attacker containers and 2 normal-user containers.
 ## Tests
 
 ```bash
-make test   # unit tests: ingest, engine, scorer, responder (Go), web target, collector parsers
+make test   # unit tests: ingest, engine, scorer, case store, responder (Go), web target, collector, dashboard types
 ```
 
 Includes the S1–S8 scenarios run offline and the two worked examples from the
-design doc. Runner tests need a Redis: `BULWARK_TEST_REDIS=redis://localhost:6379/15`.
-CI runs the unit tests and both lab checks on every push.
+design doc. Runner tests need a Redis (`BULWARK_TEST_REDIS=redis://localhost:6379/15`),
+case store tests a Postgres (`BULWARK_TEST_DATABASE=postgresql://...`).
+CI runs the unit tests and all four lab checks on every push.
 
 ## Layout
 
@@ -145,8 +161,10 @@ collector/   Vector config + parser tests
 ingest/      AuthEvent validation -> Redis
 engine/      detection engine + rules
 scorer/      enrichment + scoring
-responder/   Go responder: bans, locks, alerts
-scripts/     lab checks (smoke, detect_smoke, respond_smoke)
+responder/   Go responder: bans, locks, alerts, signed commands
+api/         case store sync + API (FastAPI, Postgres)
+dashboard/   Next.js dashboard
+scripts/     lab checks (smoke, detect_smoke, respond_smoke, dash_smoke)
 docs/        design doc, ADRs
 ```
 
@@ -156,18 +174,19 @@ docs/        design doc, ADRs
 2. Detection rules (done)
 3. Enrichment and scoring (done)
 4. Responder (done)
-5. Case store and dashboard
+5. Case store and dashboard (done)
 6. Attack simulator and evaluation report, v1.0.0
 
 ## Contributing
 
 Read the [design doc](docs/DESIGN.md) and open an issue first. PRs need
-`make lint`, `make test` and the three lab checks passing.
+`make lint`, `make test` and the four lab checks passing.
 
 ## Safety
 
 The lab is deliberately weak (root SSH login, simple passwords). Run it on
-your own machine only and don't expose its ports. Only attack systems you own
+your own machine only and don't expose its ports. The dashboard can unban
+IPs and switch the responder off, so keep it on localhost. Only attack systems you own
 or are authorised to test.
 
 ## License

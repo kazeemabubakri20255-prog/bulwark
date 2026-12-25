@@ -96,9 +96,9 @@ Bulwark is eight small services. Only the responder holds network privileges, wh
 | Enrichment | Adds allowlist membership, then facts from a local intel file (CIDR to reputation, ASN, hosting, shared NAT), then AbuseIPDB reputation, hosting and Tor flags when an API key is set (cached 24 h), then a Tor exit list file | Python; intel file (offline), optional AbuseIPDB free tier, optional Tor exit list |
 | Triage scorer | Turns a Detection plus enrichment into a 0–100 score, a list of reasons and a verdict | Python; weights in YAML |
 | Responder | Adds IPs to an nftables set with a timeout; locks accounts through the target’s admin hook; supports dry-run | Go, single static binary with NET\_ADMIN, running in the edge firewall’s network namespace; acts only on HMAC-signed decisions |
-| Notifier | Sends alerts to ntfy, Discord and Telegram (any combination); repeats for the same IP are throttled for 10 minutes. Unblock, mode and unlock are command-line actions for now; buttons come with the dashboard | Built into the Go responder |
+| Notifier | Sends alerts to ntfy, Discord and Telegram (any combination); repeats for the same IP are throttled for 10 minutes. Unblock, mode and unlock work from the command line or the dashboard | Built into the Go responder |
 | Case store and API | Stores cases, detections, decisions, actions and the audit log; serves the dashboard | FastAPI, PostgreSQL |
-| Dashboard | Live attack feed over WebSocket, case view with score reasons, metrics page | Next.js; design settled from real SOC dashboard references before building |
+| Dashboard | Live attack map and login feed (refreshed every 2 s), case view with the reasons behind the ban, bans and controls, metrics page | Next.js, localhost only; controls go to the responder as signed commands (ADR 0006) |
 
 Phase 1 changed the collector in two ways. Vector’s file source checks a quiet file only every 10 s, so a push shipper replaced file tailing; ingest latency fell from up to 8 s to about 0.3 s. A schema gate between Vector and Redis rejects malformed events into bulwark:deadletter instead of passing them on. Both decisions are recorded in [docs/adr](adr/).
 
@@ -311,6 +311,6 @@ Every phase lands on GitHub as its own pull request, committed under your name o
 - [ ] AbuseIPDB: built both ways in Phase 3. An offline intel file is the default; setting ABUSEIPDB\_API\_KEY adds live reputation. Still open: whether you want to get a free key.
 - [ ] Responder language: decided 22 Dec 2026. Go for the responder (long-running privileged daemon, single static binary on the firewall host); Python for detection, enrichment, scoring and reporting.
 - [ ] SSH account lock: is `usermod -L` plus killing sessions on target-ssh enough for v1?
-- [ ] Dashboard design references: pick 2–3 real SOC dashboards before Phase 5.
+- [ ] Dashboard design: decided 25 Dec 2026. A live attack map in the style of the Kaspersky and Check Point threat maps: dark navy, blue for normal logins, one red-orange for blocks.
 - [ ] Alerts: Phase 4 supports ntfy, Discord and Telegram. Telegram is waiting on an account limit being lifted; ntfy works now with no account.
 - [ ] Threshold defaults: accept the R1–R7 values above as starting points to tune after the first eval?
