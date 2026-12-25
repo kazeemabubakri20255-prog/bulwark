@@ -6,11 +6,12 @@ import "@fontsource/redaction/700.css";
 import "./globals.css";
 
 import type { Metadata } from "next";
+import { DemoBanner } from "@/components/demo-banner";
 import { TopBar } from "@/components/topbar";
 
 export const metadata: Metadata = {
   title: "Bulwark",
-  description: "Brute force detection and response",
+  description: "Automated brute force detection and response. Every ban traced to its reasons.",
   icons: { icon: "/favicon.svg" },
 };
 
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <div className="frame">
           <TopBar />
+          <DemoBanner />
           {children}
         </div>
       </body>

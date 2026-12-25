@@ -132,6 +132,18 @@ fills the rule windows but raises no detection, and the responder refuses to
 act on any decision whose evidence is over 10 minutes old. See
 [ADR 0008](docs/adr/0008-old-evidence-never-bans.md).
 
+## Demo mode
+
+The dashboard can run on its own as a public demo. With `BULWARK_DEMO=1`, or
+automatically on Vercel, it replays a real four-minute session recorded in the
+lab (`dashboard/demo/session.json`: Hydra, credential stuffing, a password
+spray, a breached account getting locked, a distributed attack and two normal
+users). Times are shifted to now and the session loops, so the tape fills and
+bans land live. The buttons explain that they are off.
+
+To deploy it on Vercel: import this repository, set the root directory to
+`dashboard`, and deploy. Nothing else is needed.
+
 ## Results
 
 From `make respond-smoke`, with real traffic:

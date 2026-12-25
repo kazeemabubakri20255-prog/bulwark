@@ -86,6 +86,14 @@ h1, h2, h3, p { margin: 0; }
 .sq.live { background: #e0573f; box-shadow: 0 0 0 3px rgba(224, 87, 63, 0.25); }
 .sq.amber { background: var(--brass); }
 
+.demo-banner {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px;
+  padding: 10px var(--gutter); background: var(--brass); color: var(--oxblood); font-size: 13.5px;
+}
+.demo-banner b { font-weight: 700; }
+.demo-banner a { margin-left: auto; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.demo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--oxblood); flex: none; align-self: center; }
+
 /* labels */
 .tag { display: inline-block; font-family: var(--sans); font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 2px; line-height: 1.5; white-space: nowrap; }
 .tag.block { background: var(--hot); color: var(--paper); }
