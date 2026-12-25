@@ -188,6 +188,7 @@ h1, h2, h3, p { margin: 0; }
 .t tr:hover td { background: var(--paper-2); }
 .t td.mono, .t td .mono { font-size: 14px; color: var(--ink); }
 .scroll-x { overflow-x: auto; }
+.bans .b-case a { white-space: nowrap; }
 
 /* page heads */
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 36px; }
@@ -302,4 +303,21 @@ h1, h2, h3, p { margin: 0; }
   .timeline-list li { grid-template-columns: 28px 104px minmax(0, 1fr); }
   .timeline-list li .dim { grid-column: 2 / -1; }
   .sec-head h2 { font-size: 23px; }
+  .demo-dot { display: none; }
+  .bans thead { display: none; }
+  .bans, .bans tbody { display: block; }
+  .bans tr {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline;
+    grid-template-areas: "ip ip act" "case why score" "exp exp num";
+    padding: 14px 0; border-bottom: 1px solid var(--rule);
+  }
+  .bans td { padding: 0; border: 0; }
+  .bans tr:hover td { background: none; }
+  .b-ip { grid-area: ip; align-self: center; }
+  .b-act { grid-area: act; }
+  .b-case { grid-area: case; }
+  .b-why { grid-area: why; }
+  .b-score { grid-area: score; text-align: right; }
+  .b-exp { grid-area: exp; }
+  .b-num { grid-area: num; text-align: right; }
 }
