@@ -7,7 +7,7 @@ import pytest
 from bulwark_engine.engine import DetectionEngine
 from bulwark_engine.rules import load_rules
 from bulwark_engine.runner import GROUP, STREAM_IN, STREAM_OUT, Runner
-from helpers import RULES_DIR, ev
+from helpers import RULES_DIR, T0, ev
 
 URL = os.environ.get("BULWARK_TEST_REDIS")
 pytestmark = pytest.mark.skipif(not URL, reason="set BULWARK_TEST_REDIS to run")
@@ -104,3 +104,15 @@ def test_clean_login_is_remembered_but_not_one_after_an_attack(r):
     drain(new_runner(r))
     assert r.zscore(KNOWN_GOOD_PREFIX + "bob", "100.64.1.5") is not None
     assert r.zscore(KNOWN_GOOD_PREFIX + "alice", "203.0.113.9") is None
+
+
+def test_backlog_of_old_events_raises_no_detection(r):
+    import time
+
+    old = time.time() - 3600
+    push(r, [ev(old - T0 + i * 0.2, ip="203.0.113.77") for i in range(12)])
+    runner = Runner(r, DetectionEngine(load_rules(RULES_DIR)), consumer="late", max_event_age_s=300)
+    runner.start()
+    runner.step(block_ms=10)
+    assert r.xlen(STREAM_OUT) == 0
+    assert r.xpending(STREAM_IN, GROUP)["pending"] == 0

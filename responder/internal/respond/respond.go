@@ -28,7 +28,9 @@ type Decision struct {
 	Score      int    `json:"score"`
 	Verdict    string `json:"verdict"`
 	Summary    string `json:"summary"`
-	Actions    []struct {
+	// when the attack was last seen; old evidence never leads to a ban
+	EvidenceLastSeen string `json:"evidence_last_seen"`
+	Actions          []struct {
 		Type   string `json:"type"`
 		Target string `json:"target"`
 	} `json:"actions"`
@@ -63,9 +65,11 @@ type Responder struct {
 	// CommandKey verifies commands sent by the dashboard API
 	CommandKey []byte
 	// Feedback, when set, records an unblock as a false positive
-	Feedback  func(ctx context.Context, ip, actor string) error
-	mu        sync.Mutex
-	lastAlert map[string]time.Time
+	Feedback func(ctx context.Context, ip, actor string) error
+	// decisions about attacks older than this are recorded but not acted on
+	MaxEvidenceAge time.Duration
+	mu             sync.Mutex
+	lastAlert      map[string]time.Time
 }
 
 func Sign(key, payload []byte) string {
@@ -99,6 +103,18 @@ func (r *Responder) Handle(ctx context.Context, payload, sig string) []store.Act
 		mode = store.Paused
 	}
 
+	if age, ok := r.evidenceAge(d); ok && r.MaxEvidenceAge > 0 && age > r.MaxEvidenceAge {
+		var done []store.Action
+		for _, a := range d.Actions {
+			if a.Type == "notify" {
+				continue
+			}
+			done = append(done, r.record1(ctx, store.Action{DecisionID: d.DecisionID, Type: a.Type, Target: a.Target,
+				Result: "skipped", Detail: fmt.Sprintf("stale evidence: attack last seen %s ago", age.Round(time.Second))}))
+		}
+		return done
+	}
+
 	var done []store.Action
 	notifyTarget := ""
 	for _, a := range d.Actions {
@@ -123,6 +139,17 @@ func (r *Responder) Handle(ctx context.Context, payload, sig string) []store.Act
 		}
 	}
 	return done
+}
+
+func (r *Responder) evidenceAge(d Decision) (time.Duration, bool) {
+	if d.EvidenceLastSeen == "" {
+		return 0, false
+	}
+	t, err := time.Parse(time.RFC3339Nano, d.EvidenceLastSeen)
+	if err != nil {
+		return 0, false
+	}
+	return r.now().Sub(t), true
 }
 
 func (r *Responder) block(ctx context.Context, d Decision, target string, mode store.Mode) store.Action {

@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { api, type Case } from "@/lib/api";
-import { clock, seconds, verdictLabel } from "@/lib/format";
+import { caseNo, clock, seconds, verdictLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 const FILTERS = [
   { label: "All", query: "" },
   { label: "Blocked", query: "verdict=block" },
-  { label: "Needs review", query: "verdict=escalate" },
+  { label: "Review", query: "verdict=escalate" },
   { label: "Logged", query: "verdict=log" },
 ];
 
@@ -17,46 +17,49 @@ export default async function Cases({ searchParams }: { searchParams: Promise<{ 
   const cases = await api<Case[]>(`/api/cases?limit=200&${query}`);
 
   return (
-    <main style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div>
-        <h1 className="page-title">Cases</h1>
-        <p className="sub">One case per attacker, kept open while it stays active. Every decision is here, including the ones Bulwark only logged.</p>
+    <main className="page">
+      <div className="slate">
+        <span className="cap">Cases</span>
+        <span className="cap">Showing <b>{cases.length}</b></span>
+        <span className="cap">One case per attacker, open while it stays active</span>
       </div>
-      <nav className="row" aria-label="Filter">
+      <header className="head">
+        <h1 className="display">Cases</h1>
+        <p>Every decision Bulwark made, including the ones it only logged. Open a case to see each point of its score and every action taken.</p>
+      </header>
+      <nav className="filters" aria-label="Filter by verdict">
         {FILTERS.map((f) => (
-          <Link key={f.label} href={f.query ? `/cases?${f.query}` : "/cases"} className="tab"
-            aria-current={f.query === query ? "page" : undefined}>{f.label}</Link>
+          <Link key={f.label} href={f.query ? `/cases?${f.query}` : "/cases"} aria-current={f.query === query ? "page" : undefined}>{f.label}</Link>
         ))}
       </nav>
-      <section className="panel" style={{ paddingInline: 6 }}>
-        {cases.length === 0 ? (
-          <p className="note" style={{ marginInline: 10 }}>No cases yet.</p>
-        ) : (
-          <div className="scroll-x">
-            <table className="t">
-              <thead>
-                <tr><th scope="col">Verdict</th><th scope="col">Attacker</th><th scope="col">Score</th><th scope="col">Rules</th>
-                  <th scope="col">Source</th><th scope="col">First seen</th><th scope="col">Time to ban</th><th scope="col">Status</th></tr>
-              </thead>
-              <tbody>
-                {cases.map((c) => (
-                  <tr key={c.id}>
-                    <td><span className={`badge ${c.verdict}`}>{verdictLabel[c.verdict]}</span></td>
-                    <td><Link href={`/cases/${c.id}`} className="mono">{c.key_value}</Link>
-                      {c.key_field !== "src_ip" && <span className="note"> ({c.key_field})</span>}</td>
-                    <td className="mono">{c.score}</td>
-                    <td className="mono">{c.rules.join(" ")}</td>
-                    <td>{[c.network, c.country].filter(Boolean).join(" · ") || "–"}</td>
-                    <td className="mono">{clock(c.first_event_at)}</td>
-                    <td className="mono">{c.blocked_at ? seconds(c.ttb_s) : "–"}</td>
-                    <td>{c.label === "false_positive" ? "false positive" : c.verdict === "block" && !c.blocked_at ? "not banned (paused or dry run)" : c.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      {cases.length === 0 ? (
+        <p className="cap">No cases yet.</p>
+      ) : (
+        <div className="scroll-x">
+          <table className="t">
+            <thead>
+              <tr><th scope="col">№</th><th scope="col">Verdict</th><th scope="col">Attacker</th><th scope="col">Score</th><th scope="col">Rules</th>
+                <th scope="col">Source</th><th scope="col">First seen</th><th scope="col">Time to ban</th><th scope="col">Status</th></tr>
+            </thead>
+            <tbody>
+              {cases.map((c) => (
+                <tr key={c.id}>
+                  <td className="serif" style={{ fontSize: 16, color: "var(--paper-2)" }}>{caseNo(c.id)}</td>
+                  <td><span className={`tag ${c.label === "false_positive" ? "fp" : c.verdict}`}>{c.label === "false_positive" ? "Released" : verdictLabel[c.verdict]}</span></td>
+                  <td><Link href={`/cases/${c.id}`} className="mono" style={{ color: "var(--paper)" }}>{c.key_value}</Link>
+                    {c.key_field !== "src_ip" && <span className="cap"> {c.key_field}</span>}</td>
+                  <td className="mono">{c.score}</td>
+                  <td className="mono dim">{c.rules.join(" ")}</td>
+                  <td>{[c.country, c.network?.replace(" (simulated)", "")].filter(Boolean).join(" · ") || "–"}</td>
+                  <td className="mono dim">{clock(c.first_event_at)}</td>
+                  <td className="mono">{c.blocked_at ? seconds(c.ttb_s) : "–"}</td>
+                  <td>{c.verdict === "block" && !c.blocked_at ? "not applied (paused or dry run)" : c.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </main>
   );
 }

@@ -30,10 +30,19 @@ def _ms_id(epoch_s: float) -> str:
 
 
 class Runner:
-    def __init__(self, r: redis.Redis, engine: DetectionEngine, consumer: str) -> None:
+    def __init__(
+        self,
+        r: redis.Redis,
+        engine: DetectionEngine,
+        consumer: str,
+        max_event_age_s: float | None = None,
+    ) -> None:
         self.r = r
         self.engine = engine
         self.consumer = consumer
+        # events older than this still fill the windows but never raise a detection,
+        # so a backlog after downtime can't turn into bans for attacks long over
+        self.max_event_age_s = max_event_age_s
         self.running = True
 
     def ensure_group(self) -> None:
@@ -95,7 +104,10 @@ class Runner:
                 log.exception("skipping unreadable entry %s", entry_id)
                 pipe.xack(STREAM_IN, GROUP, entry_id)
                 continue
-            dets = self.engine.process(event)
+            stale = (
+                self.max_event_age_s is not None and time.time() - event.ts > self.max_event_age_s
+            )
+            dets = self.engine.process(event, emit=not stale)
             for det in dets:
                 pipe.xadd(
                     STREAM_OUT, {"detection": det.to_json()}, maxlen=100_000, approximate=True
@@ -152,7 +164,10 @@ def main() -> None:
     rules = load_rules(os.environ.get("RULES_DIR", "/etc/bulwark/rules"))
     r = redis.from_url(os.environ.get("REDIS_URL", "redis://redis:6379/0"), decode_responses=True)
     runner = Runner(
-        r, DetectionEngine(rules), consumer=os.environ.get("CONSUMER", socket.gethostname())
+        r,
+        DetectionEngine(rules),
+        consumer=os.environ.get("CONSUMER", socket.gethostname()),
+        max_event_age_s=float(os.environ.get("MAX_EVENT_AGE_S", "300")),
     )
     signal.signal(signal.SIGTERM, runner.stop)
     signal.signal(signal.SIGINT, runner.stop)

@@ -86,3 +86,21 @@ export type Metrics = {
   rules: { rule_id: string; n: number }[];
   actions: { type: string; result: string; n: number }[];
 };
+
+export type TapeEvent = [number, string, string];
+
+export type Tape = {
+  window_s: number;
+  now: string;
+  sources: {
+    ip: string;
+    events: TapeEvent[];
+    case_id: number | null;
+    verdict: Verdict | null;
+    score: number | null;
+    rules: string[];
+    country: string | null;
+    network: string | null;
+    banned_at: number | null;
+  }[];
+};

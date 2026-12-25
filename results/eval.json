@@ -1,5 +1,5 @@
 {
-  "finished": "2026-12-25 10:08 UTC",
+  "finished": "2026-12-25 19:36 UTC",
   "fresh": true,
   "quick": false,
   "targets": [
@@ -12,7 +12,7 @@
     {
       "metric": "Time to block",
       "target": "under 15 s from the first attempt (S1, S4, S5)",
-      "measured": "max 6.8 s, median 0.5 s",
+      "measured": "max 5.9 s, median 0.6 s",
       "pass": true
     },
     {
@@ -43,7 +43,7 @@
       "ips": [
         "172.30.0.3"
       ],
-      "events": 16,
+      "events": 12,
       "detected": true,
       "rules": [
         "R1"
@@ -55,9 +55,9 @@
       ],
       "account_locked": false,
       "auto_blocks": 1,
-      "ttd_first_event_s": 6.74,
-      "ttd_qualifying_event_s": 0.5,
-      "ttb_s": 6.77,
+      "ttd_first_event_s": 5.87,
+      "ttd_qualifying_event_s": 0.49,
+      "ttb_s": 5.91,
       "attempts_before_block": 12,
       "pass": true,
       "name": "Hydra fast brute force",
@@ -84,9 +84,9 @@
       ],
       "account_locked": false,
       "auto_blocks": 1,
-      "ttd_first_event_s": 20.6,
+      "ttd_first_event_s": 20.63,
       "ttd_qualifying_event_s": 0.51,
-      "ttb_s": 20.62,
+      "ttb_s": 20.66,
       "attempts_before_block": 5,
       "pass": true,
       "name": "Slow password spray",
@@ -121,8 +121,8 @@
       ],
       "account_locked": false,
       "auto_blocks": 0,
-      "ttd_first_event_s": 0.51,
-      "ttd_qualifying_event_s": 0.48,
+      "ttd_first_event_s": 0.52,
+      "ttd_qualifying_event_s": 0.3,
       "ttb_s": null,
       "attempts_before_block": null,
       "pass": true,
@@ -137,13 +137,12 @@
       "ips": [
         "172.30.0.8"
       ],
-      "events": 20,
+      "events": 19,
       "detected": true,
       "rules": [
         "R1",
         "R3",
-        "R5",
-        "R7"
+        "R5"
       ],
       "verdict": "block",
       "top_score": 100,
@@ -153,9 +152,9 @@
       "account_locked": false,
       "auto_blocks": 1,
       "ttd_first_event_s": 0.51,
-      "ttd_qualifying_event_s": 0.45,
-      "ttb_s": 0.52,
-      "attempts_before_block": 20,
+      "ttd_qualifying_event_s": 0.37,
+      "ttb_s": 0.55,
+      "attempts_before_block": 18,
       "pass": true,
       "name": "Credential stuffing",
       "surface": "API",
@@ -181,9 +180,9 @@
       ],
       "account_locked": true,
       "auto_blocks": 1,
-      "ttd_first_event_s": 0.51,
-      "ttd_qualifying_event_s": 0.37,
-      "ttb_s": 0.53,
+      "ttd_first_event_s": 0.52,
+      "ttd_qualifying_event_s": 0.1,
+      "ttb_s": 0.54,
       "attempts_before_block": 13,
       "pass": true,
       "name": "Brute force that ends in the right password",
@@ -257,8 +256,8 @@
       ],
       "account_locked": false,
       "auto_blocks": 0,
-      "ttd_first_event_s": 204.12,
-      "ttd_qualifying_event_s": 0.51,
+      "ttd_first_event_s": 204.58,
+      "ttd_qualifying_event_s": 0.52,
       "ttb_s": null,
       "attempts_before_block": null,
       "pass": true,

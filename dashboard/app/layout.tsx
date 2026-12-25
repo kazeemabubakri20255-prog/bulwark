@@ -1,6 +1,6 @@
-import "@fontsource-variable/inter";
-import "@fontsource-variable/space-grotesk";
-import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/martian-mono/wdth.css";
+import "@fontsource/redaction/400.css";
 import "./globals.css";
 
 import type { Metadata } from "next";
@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        <div className="shell">
+        <div className="frame">
           <TopBar />
           {children}
         </div>

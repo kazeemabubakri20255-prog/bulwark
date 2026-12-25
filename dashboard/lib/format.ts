@@ -6,7 +6,7 @@ export function clock(iso: string, ms = false): string {
 
 export function seconds(s: number | null | undefined): string {
   if (s == null) return "–";
-  return s < 10 ? `${s.toFixed(1)} s` : `${Math.round(s)} s`;
+  return s < 10 ? `${s.toFixed(1)}s` : `${Math.round(s)}s`;
 }
 
 export function until(s: number): string {
@@ -16,8 +16,18 @@ export function until(s: number): string {
 }
 
 export const verdictLabel: Record<string, string> = {
-  block: "BLOCKED",
-  escalate: "REVIEW",
-  log: "LOGGED",
-  ignore: "IGNORED",
+  block: "Blocked",
+  escalate: "Review",
+  log: "Logged",
+  ignore: "Ignored",
 };
+
+export function caseNo(id: number): string {
+  return String(id).padStart(4, "0");
+}
+
+export function timecode(s: number): string {
+  const m = Math.floor(s / 60);
+  const rest = s - m * 60;
+  return `+${String(m).padStart(2, "0")}:${rest.toFixed(2).padStart(5, "0")}`;
+}

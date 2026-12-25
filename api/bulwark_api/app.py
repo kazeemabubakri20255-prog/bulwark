@@ -192,6 +192,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return out
 
+    @app.get("/api/tape")
+    def tape(window_s: int = 300, rows: int = 8) -> dict:
+        now = time.time()
+        window_s = max(30, min(window_s, 3600))
+        start = now - window_s
+        sources: dict[str, list] = {}
+        for _, fields in r.xrange(
+            "bulwark:auth", min=f"{int(start * 1000)}-0", max="+", count=50_000
+        ):
+            e = json.loads(fields["event"])
+            t = datetime.fromisoformat(e["ts"].replace("Z", "+00:00")).timestamp()
+            sources.setdefault(e["src_ip"], []).append(
+                [round(t - start, 2), e["outcome"], e["surface"]]
+            )
+        busiest = sorted(sources, key=lambda ip: (-len(sources[ip]), ip))[: min(rows, 20)]
+        out = []
+        for ip in busiest:
+            c = q(
+                """SELECT id, verdict, score, rules, country, network, blocked_at FROM cases
+                   WHERE key_value = %s ORDER BY last_seen DESC LIMIT 1""",
+                ip,
+            )
+            c = c[0] if c else None
+            banned_at = c["blocked_at"].timestamp() - start if c and c["blocked_at"] else None
+            out.append(
+                {
+                    "ip": ip,
+                    "events": sources[ip],
+                    "case_id": c and c["id"],
+                    "verdict": c["verdict"] if c else None,
+                    "score": c and c["score"],
+                    "rules": c["rules"] if c else [],
+                    "country": c and c["country"],
+                    "network": c and c["network"],
+                    "banned_at": round(banned_at, 2) if banned_at is not None else None,
+                }
+            )
+        return {"window_s": window_s, "now": iso(datetime.fromtimestamp(now, UTC)), "sources": out}
+
     @app.get("/api/cases")
     def cases(status: str | None = None, verdict: str | None = None, limit: int = 100) -> list:
         rows = q(

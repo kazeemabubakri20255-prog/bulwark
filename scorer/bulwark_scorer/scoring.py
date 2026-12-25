@@ -79,6 +79,7 @@ class Decision:
     reasons: list[dict]
     intel: dict
     summary: str
+    evidence_last_seen: str = ""
     scorer_version: str = SCORER_VERSION
 
     def to_json(self) -> str:
@@ -202,4 +203,5 @@ def _decide(
         reasons=reasons,
         intel=intel.to_dict(),
         summary=summary,
+        evidence_last_seen=det.get("last_seen", ""),
     )

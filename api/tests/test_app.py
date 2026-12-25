@@ -138,3 +138,44 @@ def test_controls_off_without_keys(conn, rdb, monkeypatch):
     with TestClient(create_app(Settings())) as c:
         res = c.post("/api/control/mode", json={"mode": "paused"})
         assert res.status_code == 503
+
+
+def test_tape_groups_recent_attempts_by_source(client, store, rdb):
+    seed(store)
+    for _ in range(4):
+        rdb.xadd(
+            "bulwark:auth",
+            {
+                "event": json.dumps(
+                    {
+                        "ts": NOW.isoformat(),
+                        "surface": "ssh",
+                        "src_ip": "203.0.113.9",
+                        "username": "root",
+                        "outcome": "failure",
+                        "user_exists": True,
+                    }
+                )
+            },
+        )
+    rdb.xadd(
+        "bulwark:auth",
+        {
+            "event": json.dumps(
+                {
+                    "ts": NOW.isoformat(),
+                    "surface": "web",
+                    "src_ip": "198.51.100.4",
+                    "username": "bob",
+                    "outcome": "success",
+                    "user_exists": True,
+                }
+            )
+        },
+    )
+    t = client.get("/api/tape?window_s=120").json()
+    assert [s["ip"] for s in t["sources"]] == ["203.0.113.9", "198.51.100.4"]
+    first = t["sources"][0]
+    assert len(first["events"]) == 4 and first["verdict"] == "block"
+    assert first["banned_at"] is not None and first["country"] == "NL"
+    assert t["sources"][1]["case_id"] is None
