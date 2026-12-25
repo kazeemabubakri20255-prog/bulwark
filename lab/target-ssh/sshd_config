@@ -9,7 +9,9 @@ HostKey /etc/ssh/ssh_host_rsa_key
 PermitRootLogin yes
 PasswordAuthentication yes
 KbdInteractiveAuthentication no
-UsePAM no
+# Debian default: PAM, with pam_unix delaying each failed password by ~2 s.
+# The first lab version had PAM off, which let Hydra try ~70 passwords a second.
+UsePAM yes
 MaxAuthTries 6
 
 # Let fast brute force through so Bulwark sees it, not sshd's own throttle.

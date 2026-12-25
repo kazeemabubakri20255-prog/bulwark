@@ -234,7 +234,7 @@ Passwords are never logged, not even hashed.
 **Lab containers**
 
 - **edge:** router and firewall in front of the targets; the responder controls its nftables.
-- **target-ssh:** OpenSSH with seeded test users.
+- **target-ssh:** OpenSSH with seeded test users and Debian’s default PAM setup, which delays each failed password by about 2 s, as a stock server does.
 - **target-web:** Nginx plus a small FastAPI app with an HTML login (`/login`) and a JSON API (`/api/v1/auth/token`), both writing structured auth logs, plus an admin hook for account locks.
 - **attackers:** a Hydra/Kali-style image, scaled to many containers with distinct IPs for distributed scenarios.
 - **benign users:** scripted normal users, including a NAT pool where 20 users share one IP.
@@ -266,7 +266,7 @@ The v1 bar is to detect every attack scenario within 10 s, block true positives 
 | Detection rate | Attack scenarios S1–S5 detected | 5 of 5 |
 | Benign auto-blocks | Automatic blocks during S6–S8 | 0 |
 
-CI runs a short smoke version of the evaluation on every push, so a rule change that breaks detection fails the build.
+CI runs a short smoke version of the evaluation on every push, so a rule change that breaks detection fails the build. The v1.0 run met all five targets: every attack detected within 0.5 s of its qualifying event, fast attacks blocked in 7 s or less, 12 attempts before the S1 ban, 5 of 5 attacks detected, and 0 automatic blocks on S6 to S8. Full tables are in [results/eval.md](../results/eval.md).
 
 ## Tech stack and repo structure
 

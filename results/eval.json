@@ -1,0 +1,270 @@
+{
+  "finished": "2026-12-25 10:08 UTC",
+  "fresh": true,
+  "quick": false,
+  "targets": [
+    {
+      "metric": "Time to detect",
+      "target": "under 10 s from the qualifying event, every attack",
+      "measured": "max 0.5 s",
+      "pass": true
+    },
+    {
+      "metric": "Time to block",
+      "target": "under 15 s from the first attempt (S1, S4, S5)",
+      "measured": "max 6.8 s, median 0.5 s",
+      "pass": true
+    },
+    {
+      "metric": "Attempts before block",
+      "target": "under 15 for S1",
+      "measured": "12",
+      "pass": true
+    },
+    {
+      "metric": "Detection rate",
+      "target": "5 of 5 attacks (S1\u2013S5)",
+      "measured": "5 of 5",
+      "pass": true
+    },
+    {
+      "metric": "Benign auto-blocks",
+      "target": "0 during S6\u2013S8",
+      "measured": "0",
+      "pass": true
+    }
+  ],
+  "all_pass": true,
+  "scenarios": [
+    {
+      "id": "S1",
+      "kind": "attack",
+      "expected": "block",
+      "ips": [
+        "172.30.0.3"
+      ],
+      "events": 16,
+      "detected": true,
+      "rules": [
+        "R1"
+      ],
+      "verdict": "block",
+      "top_score": 85,
+      "countries": [
+        "NL"
+      ],
+      "account_locked": false,
+      "auto_blocks": 1,
+      "ttd_first_event_s": 6.74,
+      "ttd_qualifying_event_s": 0.5,
+      "ttb_s": 6.77,
+      "attempts_before_block": 12,
+      "pass": true,
+      "name": "Hydra fast brute force",
+      "surface": "SSH",
+      "fast": true
+    },
+    {
+      "id": "S2",
+      "kind": "attack",
+      "expected": "block or escalate",
+      "ips": [
+        "172.30.0.24"
+      ],
+      "events": 5,
+      "detected": true,
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "verdict": "block",
+      "top_score": 80,
+      "countries": [
+        "DE"
+      ],
+      "account_locked": false,
+      "auto_blocks": 1,
+      "ttd_first_event_s": 20.6,
+      "ttd_qualifying_event_s": 0.51,
+      "ttb_s": 20.62,
+      "attempts_before_block": 5,
+      "pass": true,
+      "name": "Slow password spray",
+      "surface": "Web",
+      "fast": false
+    },
+    {
+      "id": "S3",
+      "kind": "attack",
+      "expected": "escalate",
+      "ips": [
+        "172.30.0.32",
+        "172.30.0.33",
+        "172.30.0.34",
+        "172.30.0.35",
+        "172.30.0.36",
+        "172.30.0.37",
+        "172.30.0.38",
+        "172.30.0.39",
+        "172.30.0.40",
+        "172.30.0.41"
+      ],
+      "events": 30,
+      "detected": true,
+      "rules": [
+        "R4"
+      ],
+      "verdict": "escalate",
+      "top_score": 70,
+      "countries": [
+        "DE"
+      ],
+      "account_locked": false,
+      "auto_blocks": 0,
+      "ttd_first_event_s": 0.51,
+      "ttd_qualifying_event_s": 0.48,
+      "ttb_s": null,
+      "attempts_before_block": null,
+      "pass": true,
+      "name": "Distributed attack, 10 IPs on one account",
+      "surface": "SSH",
+      "fast": false
+    },
+    {
+      "id": "S4",
+      "kind": "attack",
+      "expected": "block",
+      "ips": [
+        "172.30.0.8"
+      ],
+      "events": 20,
+      "detected": true,
+      "rules": [
+        "R1",
+        "R3",
+        "R5",
+        "R7"
+      ],
+      "verdict": "block",
+      "top_score": 100,
+      "countries": [
+        "US"
+      ],
+      "account_locked": false,
+      "auto_blocks": 1,
+      "ttd_first_event_s": 0.51,
+      "ttd_qualifying_event_s": 0.45,
+      "ttb_s": 0.52,
+      "attempts_before_block": 20,
+      "pass": true,
+      "name": "Credential stuffing",
+      "surface": "API",
+      "fast": true
+    },
+    {
+      "id": "S5",
+      "kind": "attack",
+      "expected": "block, lock account",
+      "ips": [
+        "172.30.0.16"
+      ],
+      "events": 13,
+      "detected": true,
+      "rules": [
+        "R1",
+        "R6"
+      ],
+      "verdict": "block",
+      "top_score": 100,
+      "countries": [
+        "SG"
+      ],
+      "account_locked": true,
+      "auto_blocks": 1,
+      "ttd_first_event_s": 0.51,
+      "ttd_qualifying_event_s": 0.37,
+      "ttb_s": 0.53,
+      "attempts_before_block": 13,
+      "pass": true,
+      "name": "Brute force that ends in the right password",
+      "surface": "Web",
+      "fast": true
+    },
+    {
+      "id": "S6",
+      "kind": "benign",
+      "expected": "ignore",
+      "ips": [
+        "172.33.0.3"
+      ],
+      "events": 6,
+      "detected": false,
+      "rules": [],
+      "verdict": "none",
+      "top_score": null,
+      "countries": [],
+      "account_locked": false,
+      "auto_blocks": 0,
+      "ttd_first_event_s": null,
+      "ttd_qualifying_event_s": null,
+      "ttb_s": null,
+      "attempts_before_block": null,
+      "pass": true,
+      "name": "User mistypes 5 times, then logs in",
+      "surface": "Web",
+      "fast": false
+    },
+    {
+      "id": "S7",
+      "kind": "benign",
+      "expected": "ignore",
+      "ips": [
+        "172.33.0.4"
+      ],
+      "events": 0,
+      "detected": false,
+      "rules": [],
+      "verdict": "none",
+      "top_score": null,
+      "countries": [],
+      "account_locked": false,
+      "auto_blocks": 0,
+      "ttd_first_event_s": null,
+      "ttd_qualifying_event_s": null,
+      "ttb_s": null,
+      "attempts_before_block": null,
+      "pass": true,
+      "name": "20 users behind one NAT IP, some typos",
+      "surface": "Web, API",
+      "fast": false
+    },
+    {
+      "id": "S8",
+      "kind": "benign",
+      "expected": "log or escalate, never block",
+      "ips": [
+        "172.33.0.5"
+      ],
+      "events": 32,
+      "detected": true,
+      "rules": [
+        "R2"
+      ],
+      "verdict": "log",
+      "top_score": 30,
+      "countries": [
+        "NG"
+      ],
+      "account_locked": false,
+      "auto_blocks": 0,
+      "ttd_first_event_s": 204.12,
+      "ttd_qualifying_event_s": 0.51,
+      "ttb_s": null,
+      "attempts_before_block": null,
+      "pass": true,
+      "name": "Client retrying an old password",
+      "surface": "API",
+      "fast": false
+    }
+  ]
+}

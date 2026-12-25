@@ -9,12 +9,10 @@ reason, so you can see why something was blocked. It all runs in a Docker lab.
 
 ![architecture](docs/img/architecture.png)
 
-**Status:** phases 1–5 of 6 are done: pipeline, detection, scoring, the
-responder that bans IPs at the firewall, and a dashboard with a live attack
-map. Next is the attack simulator and evaluation report. The
-[design doc](docs/DESIGN.md) has the full plan.
+**Status:** v1.0. All six phases are done and `make eval` meets every v1
+target (results below). The [design doc](docs/DESIGN.md) has the full design.
 
-![dashboard](docs/img/dashboard.png)
+![Dashboard during three live attacks: new attacks from Singapore, Germany and India, bans in seconds, then the case page with every point of the score](docs/img/demo.gif)
 
 ## Quick start
 
@@ -28,6 +26,7 @@ make smoke          # phase 1 check: events from every surface
 make detect-smoke   # phase 2/3 check: attack the lab, check detections and verdicts
 make respond-smoke  # phase 4 check: real bans, account lock, unblock, kill switch
 make dash-smoke     # phase 5 check: blocks trace to their reasons, dashboard controls work
+make eval           # phase 6: all eight scenarios on a fresh lab, checked against the v1 targets
 ```
 
 Then open the dashboard at http://localhost:3000.
@@ -125,21 +124,38 @@ See [ADR 0006](docs/adr/0006-case-store-and-dashboard-controls.md).
 
 From `make respond-smoke`, with real traffic:
 
-- Hydra box banned 0.6 s after its first attempt, for 1 h; SSH and web both cut off for it
+- Hydra box banned about 5 s after its first attempt, for 1 h; SSH and web both cut off for it
 - other IPs and the office users unaffected
 - account attacked from 3 IPs then logged into from a 4th: locked until `ctl unlock`
 - manual unblock restores access; a paused responder bans nothing
 
-From `make detect-smoke`: 8 attacker containers and 2 normal-user containers.
+From `make eval`, which runs all eight scenarios from the design doc on a fresh
+lab ([simulator/](simulator/), full output in [results/](results/)):
 
-| Scenario | Rules | Verdict | Time to block |
+<!-- eval:start -->
+Run 2026-12-25 10:08 UTC on a fresh lab, responder in enforce mode, real traffic.
+
+| Metric | v1 target | Measured | |
 | --- | --- | --- | --- |
-| S1 Hydra on SSH | R1 R2 R3 R7 | block | 0.5 s |
-| S3 5 IPs on one account | R4 | escalate | – |
-| S4 credential stuffing on the API | R1 R3 R5 R7 | block | 1.3 s |
-| S5 brute force, then the right password | R1 R6 | block + lock account | 2.3 s |
-| S6 user mistypes 5 times | – | – | – |
-| S7 20 users behind one NAT IP | – | – | – |
+| Time to detect | under 10 s from the qualifying event, every attack | max 0.5 s | pass |
+| Time to block | under 15 s from the first attempt (S1, S4, S5) | max 6.8 s, median 0.5 s | pass |
+| Attempts before block | under 15 for S1 | 12 | pass |
+| Detection rate | 5 of 5 attacks (S1–S5) | 5 of 5 | pass |
+| Benign auto-blocks | 0 during S6–S8 | 0 | pass |
+
+| Scenario | Expected | Rules | Verdict | Score | Detect | Block | Attempts | |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S1 Hydra fast brute force | block | R1 | block | 85 | 0.5 s | 6.77 s | 12 | pass |
+| S2 Slow password spray | block or escalate | R3 R4 | block | 80 | 0.51 s | 20.62 s | 5 | pass |
+| S3 Distributed attack, 10 IPs on one account | escalate | R4 | escalate | 70 | 0.48 s | – | – | pass |
+| S4 Credential stuffing | block | R1 R3 R5 R7 | block | 100 | 0.45 s | 0.52 s | 20 | pass |
+| S5 Brute force that ends in the right password | block, lock account | R1 R6 | block + lock | 100 | 0.37 s | 0.53 s | 13 | pass |
+| S6 User mistypes 5 times, then logs in | ignore | – | none | – | – | – | – | pass |
+| S7 20 users behind one NAT IP, some typos | ignore | – | none | – | – | – | – | pass |
+| S8 Client retrying an old password | log or escalate, never block | R2 | log | 30 | 0.51 s | – | – | pass |
+
+Detect: from the event that crossed the rule's threshold to the detection. Block: from the attacker's first attempt to the nftables ban. Attempts: logins the attacker got in before the ban.
+<!-- eval:end -->
 
 ## Tests
 
@@ -150,7 +166,7 @@ make test   # unit tests: ingest, engine, scorer, case store, responder (Go), we
 Includes the S1–S8 scenarios run offline and the two worked examples from the
 design doc. Runner tests need a Redis (`BULWARK_TEST_REDIS=redis://localhost:6379/15`),
 case store tests a Postgres (`BULWARK_TEST_DATABASE=postgresql://...`).
-CI runs the unit tests and all four lab checks on every push.
+CI runs the unit tests, all four lab checks and a quick `make eval` on every push.
 
 ## Layout
 
@@ -165,6 +181,8 @@ responder/   Go responder: bans, locks, alerts, signed commands
 api/         case store sync + API (FastAPI, Postgres)
 dashboard/   Next.js dashboard
 scripts/     lab checks (smoke, detect_smoke, respond_smoke, dash_smoke)
+simulator/   S1-S8 scenarios and make eval
+results/     latest evaluation (eval.md, eval.json)
 docs/        design doc, ADRs
 ```
 
@@ -175,7 +193,7 @@ docs/        design doc, ADRs
 3. Enrichment and scoring (done)
 4. Responder (done)
 5. Case store and dashboard (done)
-6. Attack simulator and evaluation report, v1.0.0
+6. Attack simulator and evaluation report, v1.0.0 (done)
 
 ## Contributing
 
