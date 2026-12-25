@@ -21,12 +21,20 @@ jobs:
       - run: ruff format --check .
 
   unit:
-    name: Unit tests (ingest, engine, scorer, web target)
+    name: Unit tests (ingest, engine, scorer, case store, web target)
     runs-on: ubuntu-24.04
     services:
       redis:
         image: redis:7-alpine
         ports: ["6379:6379"]
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: bulwark_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -47,6 +55,14 @@ jobs:
       - name: Scorer (enrichment, scoring, design-doc worked examples)
         working-directory: scorer
         env:
+          BULWARK_TEST_REDIS: redis://localhost:6379/15
+        run: |
+          pip install -e '.[test]'
+          python -m pytest -q
+      - name: Case store and API (real Postgres and Redis)
+        working-directory: api
+        env:
+          BULWARK_TEST_DATABASE: postgresql://postgres:test@localhost:5432/bulwark_test
           BULWARK_TEST_REDIS: redis://localhost:6379/15
         run: |
           pip install -e '.[test]'
@@ -79,6 +95,25 @@ jobs:
         env:
           BULWARK_TEST_REDIS: redis://localhost:6379/15
 
+  dashboard:
+    name: Dashboard (type check and build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
   collector:
     name: Collector parser tests
     runs-on: ubuntu-24.04
@@ -87,9 +122,9 @@ jobs:
       - run: make test-collector
 
   smoke:
-    name: Lab gates (pipeline, detection, scoring, response)
+    name: Lab gates (pipeline, detection, scoring, response, dashboard)
     runs-on: ubuntu-24.04
-    needs: [lint, unit, responder, collector]
+    needs: [lint, unit, responder, dashboard, collector]
     steps:
       - uses: actions/checkout@v5
       - name: Docker version
@@ -102,6 +137,8 @@ jobs:
         run: make detect-smoke
       - name: Phase 4 gate (real bans, account lock, unblock, kill switch)
         run: make respond-smoke
+      - name: Phase 5 gate (blocks trace to reasons in the dashboard, controls work)
+        run: make dash-smoke
       - name: Service logs on failure
         if: failure()
         run: docker compose logs --tail=100
