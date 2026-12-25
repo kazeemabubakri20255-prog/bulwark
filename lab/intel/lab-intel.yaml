@@ -18,6 +18,51 @@ entries:
     country: NL
     abuse_confidence: 85
 
+  # Smaller blocks inside the attacker network, so attacks show up from several
+  # places on the dashboard map. Same reputation as above: scores don't change.
+  - cidr: 172.30.0.8/29
+    label: simulated VPS provider with a bad reputation
+    asn: 64502
+    as_org: Northwind Cloud (simulated)
+    hosting: true
+    country: US
+    abuse_confidence: 85
+  - cidr: 172.30.0.16/29
+    label: simulated VPS provider with a bad reputation
+    asn: 64503
+    as_org: Straits Compute (simulated)
+    hosting: true
+    country: SG
+    abuse_confidence: 85
+  - cidr: 172.30.0.24/29
+    label: simulated VPS provider with a bad reputation
+    asn: 64504
+    as_org: Rheinhost (simulated)
+    hosting: true
+    country: DE
+    abuse_confidence: 85
+  - cidr: 172.30.0.32/29
+    label: simulated VPS provider with a bad reputation
+    asn: 64505
+    as_org: Atlantico Servers (simulated)
+    hosting: true
+    country: BR
+    abuse_confidence: 85
+  - cidr: 172.30.0.40/29
+    label: simulated VPS provider with a bad reputation
+    asn: 64506
+    as_org: Deccan VPS (simulated)
+    hosting: true
+    country: IN
+    abuse_confidence: 85
+  - cidr: 172.30.0.48/29
+    label: simulated VPS provider with a bad reputation
+    asn: 64507
+    as_org: Mekong Hosting (simulated)
+    hosting: true
+    country: VN
+    abuse_confidence: 85
+
   - cidr: 172.33.0.0/24        # lab "office" network: normal users
     label: simulated residential ISP, office behind one shared NAT IP
     asn: 64501
