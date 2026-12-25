@@ -11,6 +11,7 @@ import { TopBar } from "@/components/topbar";
 export const metadata: Metadata = {
   title: "Bulwark",
   description: "Brute force detection and response",
+  icons: { icon: "/favicon.svg" },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
