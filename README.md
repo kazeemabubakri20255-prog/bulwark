@@ -9,6 +9,9 @@ reason, so you can see why something was blocked. It all runs in a Docker lab.
 
 ![architecture](docs/img/architecture.png)
 
+**Live demo: [bulwark-eosin.vercel.app](https://bulwark-eosin.vercel.app)**, a replay of a
+real attack session recorded in the lab (see [Demo mode](#demo-mode)).
+
 **Status:** v1.0. All six phases are done and `make eval` meets every v1
 target (results below). The [design doc](docs/DESIGN.md) has the full design.
 
