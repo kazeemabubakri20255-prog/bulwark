@@ -171,6 +171,7 @@ services:
       SIGNING_KEY: ${BULWARK_SIGNING_KEY:-lab-signing-key}
       DEFAULT_MODE: ${BULWARK_RESPONDER_MODE:-enforce}
       LAB_MODE: "1"
+      RECONCILE_EVERY: ${BULWARK_RECONCILE_EVERY:-2m}
       # never ban the targets' or Bulwark's own networks
       ALLOWLIST: 172.31.0.0/24,172.32.0.0/24,${BULWARK_ALLOWLIST:-}
       ACCOUNT_LOCK_URL: http://172.31.0.21:8000/admin/lock

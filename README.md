@@ -135,6 +135,13 @@ fills the rule windows but raises no detection, and the responder refuses to
 act on any decision whose evidence is over 10 minutes old. See
 [ADR 0008](docs/adr/0008-old-evidence-never-bans.md).
 
+**The firewall and the records stay in step.** If saving a ban fails after it
+went into the firewall, the responder retries, then alerts. Every 2 minutes it
+compares the firewall's blocklist with its records and repairs either side:
+a ban with no record gets one, a ban the firewall lost is put back for the
+time it has left, and nothing on the allowlist is ever restored. See
+[ADR 0009](docs/adr/0009-firewall-and-records-reconcile.md).
+
 ## Demo mode
 
 The dashboard can run on its own as a public demo. With `BULWARK_DEMO=1`, or

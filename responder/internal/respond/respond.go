@@ -191,11 +191,39 @@ func (r *Responder) block(ctx context.Context, d Decision, target string, mode s
 		act.Result, act.Detail = "failed", err.Error()
 		return r.record1(ctx, act)
 	}
-	if err := r.State.RecordBan(ctx, ip.String(), r.now(), ttl); err != nil {
-		r.Log.Warn("ban applied but not recorded", "ip", ip, "err", err)
-	}
 	act.Result, act.Detail = "applied", fmt.Sprintf("banned for %s (ban #%d)", ttl, prior+1)
+	if err := r.recordBan(ctx, ip.String(), ttl); err != nil {
+		// The firewall has the ban, so the attacker is out. Reconcile adds the
+		// record later; until then the ban is missing from the dashboard and
+		// does not count toward the ladder.
+		r.Log.Error("ban applied but not recorded", "ip", ip, "err", err)
+		act.Detail += "; not saved to state: " + err.Error()
+		_ = r.Alerts.Notify(ctx, notify.Alert{
+			Title:    "Bulwark: ban applied but not saved",
+			Body:     fmt.Sprintf("%s is banned on the firewall, but saving the ban failed (%v). It will not show on the dashboard until the next reconcile adds it.", ip, err),
+			Urgent:   true,
+			Tags:     []string{"warning"},
+			Category: "system",
+		})
+	}
 	return r.record1(ctx, act)
+}
+
+func (r *Responder) recordBan(ctx context.Context, ip string, ttl time.Duration) error {
+	var err error
+	for try := 0; try < 3; try++ {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(try) * 200 * time.Millisecond):
+			}
+		}
+		if err = r.State.RecordBan(ctx, ip, r.now(), ttl); err == nil {
+			return nil
+		}
+	}
+	return err
 }
 
 func (r *Responder) lock(ctx context.Context, d Decision, user string, mode store.Mode) store.Action {
