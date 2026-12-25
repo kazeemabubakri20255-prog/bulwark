@@ -19,6 +19,15 @@ function axis(window_s: number): { at: number; label: string }[] {
   return marks;
 }
 
+// time from the start of the run of attempts that got banned (gaps over a minute start a new run)
+function burstStart(events: [number, string, string][], bannedAt: number): number | null {
+  const before = events.filter((e) => e[0] <= bannedAt);
+  if (!before.length) return null;
+  let start = before[0][0];
+  for (let i = 1; i < before.length; i++) if (before[i][0] - before[i - 1][0] > 60) start = before[i][0];
+  return Math.max(0, bannedAt - start);
+}
+
 export function Tape({ data }: { data?: TapeData }) {
   if (!data) return <div className="tape-empty cap">Reading the stream…</div>;
   if (data.sources.length === 0) {
@@ -42,7 +51,7 @@ export function Tape({ data }: { data?: TapeData }) {
       </div>
       {data.sources.map((s) => {
         const bannedAt = s.banned_at == null ? null : Math.max(0, s.banned_at);
-        const ttb = bannedAt != null && s.events.length ? Math.max(0, bannedAt - s.events[0][0]) : null;
+        const ttb = bannedAt != null ? burstStart(s.events, bannedAt) : null;
         return (
           <div className="tape-row" key={s.ip}>
             <div className="tape-meta">

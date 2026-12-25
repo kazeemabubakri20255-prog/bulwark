@@ -1,6 +1,15 @@
+import { demoApi } from "@/lib/demo";
+
 const API_URL = process.env.API_URL ?? "http://localhost:8100";
+export const DEMO = process.env.NEXT_PUBLIC_BULWARK_DEMO === "1";
 
 export async function api<T>(path: string): Promise<T> {
+  if (DEMO) {
+    const [p, search] = path.split("?");
+    const body = demoApi(p, search ?? "");
+    if (body == null) throw new Error(`${path}: 404`);
+    return body as T;
+  }
   const res = await fetch(`${API_URL}${path}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
   return res.json() as Promise<T>;
