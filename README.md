@@ -60,7 +60,8 @@ account), `DISCORD_WEBHOOK_URL` or the Telegram pair. Keep `.env` out of git.
 outside 172.30.0.0/24          inside 172.31.0.0/24
 attacker ──► edge (nftables) ──► target-ssh :22
 benign ───┘ (office 172.33.0.0/24)
-                             └─► target-web :80 ──► webapp :8000
+                             ├─► target-web :80 ──► webapp :8000
+                             └─► portal-web :80 ──► portal-app :8000
 
 core 172.32.0.0/24 (internal)
 shipper ──► collector (Vector) ──► ingest ──► redis  stream: bulwark:auth
@@ -70,6 +71,10 @@ responder (inside edge)    ──► nftables bans, account locks, alerts ──
 casestore  all of the above ──► Postgres (cases, decisions, actions, audit log)
 api ◄── dashboard (127.0.0.1:3000)  buttons ──► bulwark:commands (signed) ──► responder
 ```
+
+`portal-web` is a second web target, a stand-in product login, so you can watch
+the same pipeline defend more than one site at once. Any inside service that
+writes AuthEvents is covered; a ban at the edge keeps the attacker off all of them.
 
 **Pipeline.** rsyslog tails the sshd and web auth logs and pushes each line to
 Vector, which parses it into an [AuthEvent](schemas/auth_event.schema.json).
