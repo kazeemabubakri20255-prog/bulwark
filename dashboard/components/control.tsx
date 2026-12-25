@@ -19,11 +19,11 @@ type Props = {
   target: string;
   label: string;
   confirm?: string;
-  tone?: "hot" | "review";
+  small?: boolean;
   onDone?: () => void;
 };
 
-export function ControlButton({ action, target, label, confirm, tone, onDone }: Props) {
+export function ControlButton({ action, target, label, confirm, small, onDone }: Props) {
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -42,11 +42,11 @@ export function ControlButton({ action, target, label, confirm, tone, onDone }: 
   }
 
   return (
-    <span className="row">
-      <button type="button" className={`btn ${tone ?? ""}`} onClick={go} disabled={state !== "idle"}>
-        {state === "sent" ? "Sent" : state === "sending" ? "Sending…" : label}
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+      <button type="button" className={`btn ${small ? "small" : ""}`} onClick={go} disabled={state !== "idle"}>
+        {state === "sent" ? "Sent to responder" : state === "sending" ? "Sending…" : label}
       </button>
-      {error && <span className="error" role="alert">{error}</span>}
+      {error && <span className="err" role="alert">{error}</span>}
     </span>
   );
 }

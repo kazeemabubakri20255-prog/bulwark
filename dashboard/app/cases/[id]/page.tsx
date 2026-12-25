@@ -2,11 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ControlButton } from "@/components/control";
 import { api, type CaseDetail } from "@/lib/api";
-import { clock, seconds, verdictLabel } from "@/lib/format";
+import { caseNo, clock, seconds, timecode, verdictLabel } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-const RESULT_CLASS: Record<string, string> = { skipped: "skip", refused: "bad", failed: "bad" };
 const FORCEFUL = new Set(["block_ip", "lock_account"]);
 
 export default async function CasePage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,130 +19,172 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
   }
   const { case: c, intel } = data;
   const top = data.decisions.find((d) => d.id === data.top_decision);
-  const banned = data.actions.some((a) => a.type === "block_ip" && a.result === "applied");
-  const lastBan = [...data.actions].reverse().find((a) => a.type === "block_ip" && a.result === "applied");
+  const ban = data.actions.find((a) => a.type === "block_ip" && a.result === "applied");
   const locked = new Set<string>();
   for (const a of data.actions) {
     if (a.result !== "applied") continue;
     if (a.type === "lock_account") locked.add(a.target);
     if (a.type === "unlock_account") locked.delete(a.target);
   }
+  const steps = data.timeline.filter((s, i, all) => i === 0 || s.title !== all[i - 1].title);
+  const span = Math.max(steps.at(-1)?.offset_s ?? 1, 0.5);
+  const usernames = [...new Set(data.detections.flatMap((d) => d.usernames))];
   const intelRows: [string, unknown][] = intel
-    ? [["Network", intel.as_org], ["ASN", intel.asn], ["Country", intel.country],
-       ["Abuse confidence", intel.abuse_confidence != null ? `${intel.abuse_confidence}%` : null],
-       ["Tor exit", intel.is_tor ? "Yes" : "No"], ["Sources", (intel.sources as string[] | undefined)?.join(", ")]]
+    ? [
+        ["Network", String(intel.as_org ?? "").replace(" (simulated)", "")],
+        ["ASN", intel.asn ? `AS${intel.asn}` : null],
+        ["Country", intel.country],
+        ["Abuse confidence", intel.abuse_confidence != null ? `${intel.abuse_confidence}%` : null],
+        ["Hosting / VPS", intel.hosting ? "Yes" : "No"],
+        ["Tor exit", intel.is_tor ? "Yes" : "No"],
+      ]
     : [];
+  const status = c.label === "false_positive" ? "Released, false positive" : c.status === "open" ? "Open" : "Closed";
 
   return (
-    <main style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <Link href="/cases" className="note">← Cases</Link>
-      <header className="row" style={{ justifyContent: "space-between", alignItems: "flex-end", gap: 16 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="row" style={{ gap: 12 }}>
-            <span className={`badge ${c.verdict}`}>{verdictLabel[c.verdict]}</span>
-            <h1 className="mono" style={{ margin: 0, fontSize: 28, fontWeight: 500 }}>{c.key_value}</h1>
+    <main className="page">
+      <div className="slate">
+        <Link href="/cases" className="cap">← Cases</Link>
+        <span className="cap">Case file</span>
+        <span className="cap">Opened <b>{clock(c.first_event_at, true)}</b></span>
+        <span className="cap">Status <b>{status}</b></span>
+        <span className="cap">Key <b>{c.key_field}</b></span>
+      </div>
+
+      <header className="file-head">
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
+          <p className="serif file-no">Case № {caseNo(c.id)}</p>
+          <h1 className="subject">{c.key_value}</h1>
+          <div className="row" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+            <span className={`tag ${c.label === "false_positive" ? "fp" : c.verdict}`}>
+              {c.label === "false_positive" ? "False positive" : verdictLabel[c.verdict]}
+            </span>
+            <span className="cap">{c.rules.join(" · ")}</span>
+            {ban?.ttl_s ? <span className="cap">Ban {ban.ttl_s / 3600}h</span> : null}
           </div>
-          <span className="sub">
-            Case #{c.id} · {c.rules.join(", ")} · first attempt {clock(c.first_event_at, true)}
-            {lastBan?.ttl_s ? ` · banned for ${lastBan.ttl_s / 3600} h` : ""}
-            {c.label === "false_positive" ? " · marked false positive" : ""}
-          </span>
         </div>
-        {c.key_field === "src_ip" && banned && c.label !== "false_positive" && (
-          <ControlButton action="unblock" target={c.key_value} label="Unblock (false positive)" tone="hot"
-            confirm={`Remove the ban on ${c.key_value} and record it as a false positive?`} />
-        )}
-        {[...locked].map((user) => (
-          <ControlButton key={user} action="unlock" target={user} label={`Unlock ${user}`} tone="review" />
-        ))}
+        <div className="verdict-box">
+          <p className="display score-big">{top?.score ?? c.score}<small>/100</small></p>
+          <span className="cap">{ban ? `Banned ${seconds(c.ttb_s)} after the first attempt` : "Not banned"}</span>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
+            {c.key_field === "src_ip" && ban && c.label !== "false_positive" && (
+              <ControlButton action="unblock" target={c.key_value} label="Release · false positive"
+                confirm={`Remove the ban on ${c.key_value} and record it as a false positive?`} />
+            )}
+            {[...locked].map((u) => (
+              <ControlButton key={u} action="unlock" target={u} label={`Unlock ${u}`} />
+            ))}
+          </div>
+        </div>
       </header>
 
-      <section className="panel" aria-labelledby="tl">
-        <h2 id="tl" className="h">What happened{c.ttb_s != null ? `, ban in ${seconds(c.ttb_s)}` : ""}</h2>
-        <ol className="steps">
-          {data.timeline.map((s, i) => (
-            <li key={i} className={s.title === "block ip" ? "hot" : undefined}>
-              <span className="mono note">+{s.offset_s.toFixed(2)} s</span>
-              <b>{s.title}</b>
-              <span className="note">{s.detail}</span>
-            </li>
-          ))}
-        </ol>
+      <section className="sec" aria-labelledby="tl-h">
+        <div className="sec-head"><h2 id="tl-h"><span>01</span>Timeline</h2><span className="cap">scaled to real time</span></div>
+        <div className="timeline">
+          <div className="timeline-track" aria-hidden="true">
+            {steps.map((s, i) => (
+              <div key={i} className={`timeline-mark ${s.title === "block ip" ? "hot" : ""}`}
+                style={{ left: `${(s.offset_s / span) * 100}%`, top: `${-6 - (i % 3) * 16}px`, height: `${14 + (i % 3) * 16}px` }}>
+                <span className="cap">{i + 1}</span>
+              </div>
+            ))}
+          </div>
+          <ol className="timeline-list">
+            {steps.map((s, i) => (
+              <li key={i} className={s.title === "block ip" ? "hot" : undefined}>
+                <span className="cap">{String(i + 1).padStart(2, "0")}</span>
+                <span className="mono">{timecode(s.offset_s)}</span>
+                <b>{s.title === "block ip" ? "Banned at the edge" : s.title.charAt(0).toUpperCase() + s.title.slice(1)}</b>
+                <span className="dim">{s.detail}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
-      <div className="grid-2">
-        <section className="panel" aria-labelledby="why" style={{ paddingInline: 6 }}>
-          <h2 id="why" className="h" style={{ marginInline: 10 }}>
-            {banned ? "Why it was blocked" : `Why it scored ${top?.score ?? c.score}`}
-          </h2>
+      <div className="cols cols-2">
+        <section className="sec" aria-labelledby="ledger-h">
+          <div className="sec-head">
+            <h2 id="ledger-h"><span>02</span>{ban ? "Why it was banned" : "How it scored"}</h2>
+            {top && <span className="cap">decision {top.id.slice(-8).toLowerCase()} · {clock(top.created_at, true)}</span>}
+          </div>
           {top ? (
-            <div className="scroll-x">
-              <table className="t">
-                <thead><tr><th scope="col" style={{ width: 70 }}>Points</th><th scope="col">Reason</th></tr></thead>
-                <tbody>
-                  {top.reasons.map((r, i) => (
-                    <tr key={i}>
-                      <td className={`mono ${r.points > 0 ? "bad" : "ok"}`}>{r.points > 0 ? `+${r.points}` : r.points}</td>
-                      <td>{r.reason}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot><tr><td className="mono">{top.score}</td><td>{top.summary}</td></tr></tfoot>
-              </table>
+            <div className="ledger">
+              {top.reasons.map((r, i) => (
+                <div className="ledger-row" key={i}>
+                  <span className="reason"><span>{r.reason}</span></span>
+                  <span className={`pts ${r.points < 0 ? "amber" : ""}`} style={{ color: r.points < 0 ? undefined : "var(--paper)" }}>
+                    {r.points > 0 ? `+${r.points}` : r.points}
+                  </span>
+                </div>
+              ))}
+              <div className="ledger-total">
+                <span className="cap" style={{ color: "var(--paper)" }}>
+                  Total · {top.verdict === "block" ? "80 or more blocks" : top.verdict === "escalate" ? "50 to 79 goes to review" : "under 50 is logged"}
+                </span>
+                <span className="display" style={{ fontSize: 44, color: top.verdict === "block" ? "var(--hot)" : undefined }}>{top.score}</span>
+              </div>
             </div>
-          ) : <p className="note">No decision recorded for this case.</p>}
+          ) : <p className="cap">No decision recorded.</p>}
         </section>
 
-        <section className="panel" aria-labelledby="src">
-          <h2 id="src" className="h">Source</h2>
+        <section className="sec" aria-labelledby="src-h">
+          <div className="sec-head"><h2 id="src-h"><span>03</span>Source</h2><span className="cap">{intel ? String((intel.sources as string[] | undefined)?.join(", ") ?? "") : ""}</span></div>
           {intelRows.length ? (
             <dl className="kv">
               {intelRows.map(([k, v]) => (
                 <div key={k}><dt>{k}</dt><dd className={k === "ASN" ? "mono" : undefined}>{v == null || v === "" ? "–" : String(v)}</dd></div>
               ))}
             </dl>
-          ) : <p className="note">No enrichment for this key.</p>}
-          {data.detections[0] && (
-            <p className="note">Usernames tried: <span className="mono">{data.detections.flatMap((d) => d.usernames).filter((u, i, a) => a.indexOf(u) === i).slice(0, 8).join(", ")}</span></p>
+          ) : <p className="cap">No enrichment for this key.</p>}
+          {usernames.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+              <span className="cap">Usernames tried</span>
+              <div className="chips">{usernames.slice(0, 12).map((u) => <span key={u} className="chip">{u}</span>)}</div>
+            </div>
           )}
         </section>
       </div>
 
-      {data.decisions.length > 1 && (
-        <section className="panel" aria-labelledby="alld" style={{ paddingInline: 6 }}>
-          <h2 id="alld" className="h" style={{ marginInline: 10 }}>All decisions in this case</h2>
-          <div className="scroll-x">
-            <table className="t">
-              <thead><tr><th scope="col">Time</th><th scope="col">Rule</th><th scope="col">Score</th><th scope="col">Verdict</th><th scope="col">Summary</th></tr></thead>
-              <tbody>
-                {data.decisions.map((d) => (
-                  <tr key={d.id}>
-                    <td className="mono">{clock(d.created_at, true)}</td><td className="mono">{d.rule_id}</td>
-                    <td className="mono">{d.score}</td><td className={`tag ${d.verdict}`}>{verdictLabel[d.verdict]}</td><td>{d.summary}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      <section className="sec" aria-labelledby="ev-h">
+        <div className="sec-head"><h2 id="ev-h"><span>04</span>Evidence</h2><span className="cap">{data.detections.length} detections</span></div>
+        <div className="scroll-x">
+          <table className="t">
+            <thead><tr><th scope="col">Item</th><th scope="col">Rule</th><th scope="col">Window</th><th scope="col">Matched</th><th scope="col">Summary</th></tr></thead>
+            <tbody>
+              {data.detections.map((d, i) => (
+                <tr key={d.id}>
+                  <td className="mono">E-{String(i + 1).padStart(2, "0")}</td>
+                  <td className="mono">{d.rule_id}</td>
+                  <td className="mono dim">{clock(d.first_seen, true)} – {clock(d.last_seen, true)}</td>
+                  <td className="mono">{d.matched}</td>
+                  <td>{d.summary}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-      <section className="panel" aria-labelledby="audit" style={{ paddingInline: 6 }}>
-        <h2 id="audit" className="h" style={{ marginInline: 10 }}>Actions (audit trail)</h2>
+      <section className="sec" aria-labelledby="cus-h">
+        <div className="sec-head"><h2 id="cus-h"><span>05</span>Chain of custody</h2><span className="cap">every action, who took it</span></div>
         <div className="scroll-x">
           <table className="t">
             <thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Result</th><th scope="col">Detail</th><th scope="col">By</th></tr></thead>
             <tbody>
               {data.actions.map((a, i) => (
                 <tr key={i}>
-                  <td className="mono">{clock(a.at, true)}</td><td className="mono">{a.type}</td>
-                  <td className={a.result === "applied" && FORCEFUL.has(a.type) ? "bad" : RESULT_CLASS[a.result]}>{a.result}</td><td>{a.detail || a.target}</td><td>{a.actor}</td>
+                  <td className="mono dim">{clock(a.at, true)}</td>
+                  <td className="mono">{a.type}</td>
+                  <td className={a.result === "applied" && FORCEFUL.has(a.type) ? "hot" : a.result === "refused" || a.result === "failed" ? "hot" : ""}>{a.result}</td>
+                  <td>{a.detail || a.target}</td>
+                  <td className="mono dim">{a.actor}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        {data.actions.length === 0 && <p className="note" style={{ marginInline: 10 }}>No actions taken.</p>}
+        {data.actions.length === 0 && <p className="cap">No actions taken.</p>}
       </section>
     </main>
   );
