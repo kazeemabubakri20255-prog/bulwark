@@ -43,6 +43,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
 
   return (
     <main className="page">
+      <div className="band">
       <div className="slate">
         <Link href="/cases" className="cap">← Cases</Link>
         <span className="cap">Case file</span>
@@ -77,9 +78,10 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
           </div>
         </div>
       </header>
+      </div>
 
       <section className="sec" aria-labelledby="tl-h">
-        <div className="sec-head"><h2 id="tl-h"><span>01</span>Timeline</h2><span className="cap">scaled to real time</span></div>
+        <div className="sec-head"><h2 id="tl-h">Timeline</h2><span className="cap">scaled to real time</span></div>
         <div className="timeline">
           <div className="timeline-track" aria-hidden="true">
             {steps.map((s, i) => (
@@ -105,7 +107,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       <div className="cols cols-2">
         <section className="sec" aria-labelledby="ledger-h">
           <div className="sec-head">
-            <h2 id="ledger-h"><span>02</span>{ban ? "Why it was banned" : "How it scored"}</h2>
+            <h2 id="ledger-h">{ban ? "Why it was banned" : "How it scored"}</h2>
             {top && <span className="cap">decision {top.id.slice(-8).toLowerCase()} · {clock(top.created_at, true)}</span>}
           </div>
           {top ? (
@@ -113,23 +115,23 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
               {top.reasons.map((r, i) => (
                 <div className="ledger-row" key={i}>
                   <span className="reason"><span>{r.reason}</span></span>
-                  <span className={`pts ${r.points < 0 ? "amber" : ""}`} style={{ color: r.points < 0 ? undefined : "var(--paper)" }}>
+                  <span className={`pts ${r.points < 0 ? "neg" : ""}`}>
                     {r.points > 0 ? `+${r.points}` : r.points}
                   </span>
                 </div>
               ))}
               <div className="ledger-total">
-                <span className="cap" style={{ color: "var(--paper)" }}>
+                <span className="cap" style={{ color: "var(--ink)" }}>
                   Total · {top.verdict === "block" ? "80 or more blocks" : top.verdict === "escalate" ? "50 to 79 goes to review" : "under 50 is logged"}
                 </span>
-                <span className="display" style={{ fontSize: 44, color: top.verdict === "block" ? "var(--hot)" : undefined }}>{top.score}</span>
+                <span className="display" style={{ fontSize: 56, color: top.verdict === "block" ? "var(--hot)" : undefined }}>{top.score}</span>
               </div>
             </div>
           ) : <p className="cap">No decision recorded.</p>}
         </section>
 
         <section className="sec" aria-labelledby="src-h">
-          <div className="sec-head"><h2 id="src-h"><span>03</span>Source</h2><span className="cap">{intel ? String((intel.sources as string[] | undefined)?.join(", ") ?? "") : ""}</span></div>
+          <div className="sec-head"><h2 id="src-h">Source</h2><span className="cap">{intel ? String((intel.sources as string[] | undefined)?.join(", ") ?? "") : ""}</span></div>
           {intelRows.length ? (
             <dl className="kv">
               {intelRows.map(([k, v]) => (
@@ -147,7 +149,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       </div>
 
       <section className="sec" aria-labelledby="ev-h">
-        <div className="sec-head"><h2 id="ev-h"><span>04</span>Evidence</h2><span className="cap">{data.detections.length} detections</span></div>
+        <div className="sec-head"><h2 id="ev-h">Evidence</h2><span className="cap">{data.detections.length} detections</span></div>
         <div className="scroll-x">
           <table className="t">
             <thead><tr><th scope="col">Item</th><th scope="col">Rule</th><th scope="col">Window</th><th scope="col">Matched</th><th scope="col">Summary</th></tr></thead>
@@ -167,7 +169,7 @@ export default async function CasePage({ params }: { params: Promise<{ id: strin
       </section>
 
       <section className="sec" aria-labelledby="cus-h">
-        <div className="sec-head"><h2 id="cus-h"><span>05</span>Chain of custody</h2><span className="cap">every action, who took it</span></div>
+        <div className="sec-head"><h2 id="cus-h">Chain of custody</h2><span className="cap">every action, who took it</span></div>
         <div className="scroll-x">
           <table className="t">
             <thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Result</th><th scope="col">Detail</th><th scope="col">By</th></tr></thead>

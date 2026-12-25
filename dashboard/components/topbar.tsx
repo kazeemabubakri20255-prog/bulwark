@@ -23,7 +23,7 @@ function Clock() {
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, []);
-  return <span className="cap" style={{ color: "var(--paper-2)" }}>{now} WAT</span>;
+  return <span className="cap">{now} WAT</span>;
 }
 
 export function TopBar() {
@@ -34,7 +34,7 @@ export function TopBar() {
   return (
     <header className="bar">
       <Link href="/" className="mark" aria-label="Bulwark, live view">
-        <span className="display">Bulwark</span>
+        <span className="word">Bulwark</span>
         <span className="cap">v1.0</span>
       </Link>
       <nav className="nav" aria-label="Main">
@@ -42,16 +42,16 @@ export function TopBar() {
           const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
           return (
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}>
-              <span>0{i + 1}</span>{t.label}
+              {t.label}
             </Link>
           );
         })}
       </nav>
       <div className="bar-right">
         {error ? (
-          <span className="status cap"><i className="sq" />Link lost</span>
+          <span className="status"><i className="sq" />Link lost</span>
         ) : mode ? (
-          <Link href="/bans" className="status cap" style={{ color: "var(--paper)" }} title="Responder mode">
+          <Link href="/bans" className="status" title="Responder mode">
             <i className={`sq ${MODE_SQ[mode] ?? ""}`} />{mode.replace("-", " ")}
           </Link>
         ) : null}

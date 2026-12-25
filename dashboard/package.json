@@ -9,8 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "6.0.0",
-    "@fontsource-variable/martian-mono": "6.0.0",
+    "@fontsource-variable/schibsted-grotesk": "6.0.0",
+    "@fontsource/courier-prime": "6.0.0",
     "@fontsource/redaction": "6.0.0",
     "next": "16.5.3",
     "react": "19.3.1",

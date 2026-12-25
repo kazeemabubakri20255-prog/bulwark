@@ -1,6 +1,8 @@
-import "@fontsource-variable/archivo/wdth.css";
-import "@fontsource-variable/martian-mono/wdth.css";
+import "@fontsource-variable/schibsted-grotesk";
+import "@fontsource/courier-prime/400.css";
+import "@fontsource/courier-prime/700.css";
 import "@fontsource/redaction/400.css";
+import "@fontsource/redaction/700.css";
 import "./globals.css";
 
 import type { Metadata } from "next";
