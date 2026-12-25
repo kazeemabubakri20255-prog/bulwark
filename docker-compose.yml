@@ -180,9 +180,66 @@ services:
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      COMMAND_KEY: ${BULWARK_COMMAND_KEY:-lab-command-key}
     depends_on:
       edge: { condition: service_healthy }
       redis: { condition: service_healthy }
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: bulwark
+      POSTGRES_USER: bulwark
+      POSTGRES_PASSWORD: ${BULWARK_DB_PASSWORD:-lab-db-password}
+    networks: [core]
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bulwark", "-d", "bulwark"]
+      interval: 3s
+      retries: 20
+
+  casestore:
+    build: ./api
+    image: bulwark/api:dev
+    command: ["python", "-m", "bulwark_api.sync"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://bulwark:${BULWARK_DB_PASSWORD:-lab-db-password}@postgres:5432/bulwark
+    networks: [core]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,redis,time; t=redis.from_url(os.environ['REDIS_URL']).get('bulwark:casestore:heartbeat'); exit(0 if t and time.time()-float(t)<15 else 1)"]
+      interval: 5s
+      retries: 12
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  api:
+    build: ./api
+    image: bulwark/api:dev
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://bulwark:${BULWARK_DB_PASSWORD:-lab-db-password}@postgres:5432/bulwark
+      API_TOKEN: ${BULWARK_API_TOKEN:-lab-api-token}
+      COMMAND_KEY: ${BULWARK_COMMAND_KEY:-lab-command-key}
+      DEFAULT_MODE: ${BULWARK_RESPONDER_MODE:-enforce}
+      ALLOWLIST: 172.31.0.0/24,172.32.0.0/24,${BULWARK_ALLOWLIST:-}
+    networks: [core]
+    depends_on:
+      casestore: { condition: service_healthy }
+
+  dashboard:
+    build: ./dashboard
+    image: bulwark/dashboard:dev
+    environment:
+      API_URL: http://api:8100
+      API_TOKEN: ${BULWARK_API_TOKEN:-lab-api-token}
+    networks: [core, ui]
+    # localhost only: the dashboard can unban and change modes
+    ports: ["127.0.0.1:${BULWARK_DASHBOARD_PORT:-3000}:3000"]
+    depends_on:
+      api: { condition: service_healthy }
 
   notify-sink:
     build: ./lab/notify-sink
@@ -221,6 +278,8 @@ networks:
   core:
     internal: true
     ipam: { config: [{ subnet: 172.32.0.0/24 }] }
+  ui:
+    ipam: { config: [{ subnet: 172.34.0.0/24 }] }
 
 volumes:
   ssh_logs:
@@ -228,3 +287,4 @@ volumes:
   redis_data:
   vector_data:
   shipper_state:
+  pg_data:
