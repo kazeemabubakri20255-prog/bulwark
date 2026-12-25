@@ -95,8 +95,8 @@ Bulwark is eight small services. Only the responder holds network privileges, wh
 | Detection engine | Keeps sliding time windows per IP, user and ASN; evaluates rules; emits Detections with a cooldown so the same attack is not reported twice | Python 3.12; in-memory event-time windows, rebuilt from the Redis stream on restart |
 | Enrichment | Adds allowlist membership, then facts from a local intel file (CIDR to reputation, ASN, hosting, shared NAT), then AbuseIPDB reputation, hosting and Tor flags when an API key is set (cached 24 h), then a Tor exit list file | Python; intel file (offline), optional AbuseIPDB free tier, optional Tor exit list |
 | Triage scorer | Turns a Detection plus enrichment into a 0–100 score, a list of reasons and a verdict | Python; weights in YAML |
-| Responder | Adds IPs to an nftables set with a timeout; locks accounts through the target’s admin hook; supports dry-run | Go, single static binary with NET\_ADMIN only |
-| Notifier | Sends alerts to Telegram with Unblock, Confirm and Pause buttons | Python, Telegram Bot API |
+| Responder | Adds IPs to an nftables set with a timeout; locks accounts through the target’s admin hook; supports dry-run | Go, single static binary with NET\_ADMIN, running in the edge firewall’s network namespace; acts only on HMAC-signed decisions |
+| Notifier | Sends alerts to ntfy, Discord and Telegram (any combination); repeats for the same IP are throttled for 10 minutes. Unblock, mode and unlock are command-line actions for now; buttons come with the dashboard | Built into the Go responder |
 | Case store and API | Stores cases, detections, decisions, actions and the audit log; serves the dashboard | FastAPI, PostgreSQL |
 | Dashboard | Live attack feed over WebSocket, case view with score reasons, metrics page | Next.js; design settled from real SOC dashboard references before building |
 
@@ -182,14 +182,14 @@ Every ban expires on its own, and a wrong block costs one tap to undo. An automa
 | Distributed attack (R4) | Block only the IPs that each score 80 or above; escalate the account to a human |
 | Login after attack (R6) at 80 or above | Block the IP, lock the account, kill its sessions, force a password reset, alert |
 
-Bans target a single IPv4 address (/32) or an IPv6 /64. Expiry uses nftables set timeouts, so bans still end if Bulwark crashes.
+Bans target a single IPv4 or IPv6 address. Only the first decision bans: other rules firing on the same attack while the IP is banned are recorded as skipped, so one attack never climbs the ladder by itself. Expiry uses nftables set timeouts, so bans still end if Bulwark crashes.
 
 **Safety rails**
 
 - **Allowlist:** listed CIDRs are never blocked, checked twice, in the scorer and again in the responder.
 - **Circuit breaker:** more than 30 new blocks in one minute pauses auto-blocking and sends an alert.
 - **Dry-run mode:** per surface, logs what would have been blocked.
-- **Kill switch:** `/pause` in Telegram or an environment flag stops all automatic actions.
+- **Kill switch:** `make mode M=paused` stops all automatic actions, and the circuit breaker switches to paused by itself.
 - **Input validation:** the responder only takes signed actions from the scorer queue, checks IP format, and refuses private ranges outside lab mode.
 - **Audit and feedback:** every action records what, why and who. Each unblock is saved as a false-positive label for tuning.
 
@@ -312,5 +312,5 @@ Every phase lands on GitHub as its own pull request, committed under your name o
 - [ ] Responder language: decided 22 Dec 2026. Go for the responder (long-running privileged daemon, single static binary on the firewall host); Python for detection, enrichment, scoring and reporting.
 - [ ] SSH account lock: is `usermod -L` plus killing sessions on target-ssh enough for v1?
 - [ ] Dashboard design references: pick 2–3 real SOC dashboards before Phase 5.
-- [ ] Telegram: create a bot through BotFather and a private alerts chat.
+- [ ] Alerts: Phase 4 supports ntfy, Discord and Telegram. Telegram is waiting on an account limit being lifted; ntfy works now with no account.
 - [ ] Threshold defaults: accept the R1–R7 values above as starting points to tune after the first eval?

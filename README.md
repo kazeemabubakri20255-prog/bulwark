@@ -9,8 +9,8 @@ reason, so you can see why something was blocked. It all runs in a Docker lab.
 
 ![architecture](docs/img/architecture.png)
 
-**Status:** phases 1–3 of 6 are done (pipeline, detection, scoring). Phase 4
-adds the responder that turns a "block" verdict into an nftables ban. The
+**Status:** phases 1–4 of 6 are done: pipeline, detection, scoring and the
+responder that bans IPs at the firewall. Next is the dashboard. The
 [design doc](docs/DESIGN.md) has the full plan.
 
 ## Quick start
@@ -23,6 +23,7 @@ cd bulwark
 make lab            # build and start everything
 make smoke          # phase 1 check: events from every surface
 make detect-smoke   # phase 2/3 check: attack the lab, check detections and verdicts
+make respond-smoke  # phase 4 check: real bans, account lock, unblock, kill switch
 ```
 
 To watch it live, run one of these in another terminal and attack from `make attacker`:
@@ -31,6 +32,7 @@ To watch it live, run one of these in another terminal and attack from `make att
 make tail           # auth events
 make detections     # rule hits
 make decisions      # verdicts with reasons
+make responder      # mode, active bans, recent actions
 ```
 
 ```bash
@@ -38,7 +40,11 @@ make decisions      # verdicts with reasons
 hydra -L /wordlists/users.txt -P /wordlists/passwords.txt -t 4 ssh://172.31.0.10
 ```
 
-`make help` lists everything, `make reset` wipes the lab.
+`make help` lists everything, `make reset` wipes the lab. Undo a ban with
+`make unblock IP=...`, stop all automatic actions with `make mode M=paused`.
+
+Alerts: copy `.env.example` to `.env` and set `NTFY_URL` (free ntfy app, no
+account), `DISCORD_WEBHOOK_URL` or the Telegram pair. Keep `.env` out of git.
 
 ## How it works
 
@@ -51,7 +57,8 @@ benign ───┘ (office 172.33.0.0/24)
 core 172.32.0.0/24 (internal)
 shipper ──► collector (Vector) ──► ingest ──► redis  stream: bulwark:auth
 engine  bulwark:auth       ──► R1–R7       ──► bulwark:detections
-scorer  bulwark:detections ──► enrich+score ──► bulwark:decisions
+scorer  bulwark:detections ──► enrich+score ──► bulwark:decisions (signed)
+responder (inside edge)    ──► nftables bans, account locks, alerts ──► bulwark:actions
 ```
 
 **Pipeline.** rsyslog tails the sshd and web auth logs and pushes each line to
@@ -90,7 +97,23 @@ Reputation comes from a local intel file, plus AbuseIPDB if you set
 `ABUSEIPDB_API_KEY`. Lab IPs are private, so the lab uses a simulated intel
 file ([ADR 0004](docs/adr/0004-enrichment-sources-and-lab-intel.md)).
 
+**Response.** A Go binary on the firewall host (in the lab: inside the edge
+container's network namespace). It only acts on decisions signed by the
+scorer, never bans allowlisted, reserved or (outside the lab) private IPs,
+and pauses itself if more than 30 bans happen in a minute. Bans are nftables
+set entries with a timeout: 1 h, then 24 h, then 7 days for repeat offenders,
+and they expire even if Bulwark is down. Modes: enforce, dry-run, paused.
+Every action goes to an audit stream. See
+[ADR 0005](docs/adr/0005-responder-on-the-firewall-host.md).
+
 ## Results
+
+From `make respond-smoke`, with real traffic:
+
+- Hydra box banned 0.6 s after its first attempt, for 1 h; SSH and web both cut off for it
+- other IPs and the office users unaffected
+- account attacked from 3 IPs then logged into from a 4th: locked until `ctl unlock`
+- manual unblock restores access; a paused responder bans nothing
 
 From `make detect-smoke`: 8 attacker containers and 2 normal-user containers.
 
@@ -106,7 +129,7 @@ From `make detect-smoke`: 8 attacker containers and 2 normal-user containers.
 ## Tests
 
 ```bash
-make test   # unit tests: ingest, engine, scorer, web target, collector parsers
+make test   # unit tests: ingest, engine, scorer, responder (Go), web target, collector parsers
 ```
 
 Includes the S1–S8 scenarios run offline and the two worked examples from the
@@ -122,7 +145,8 @@ collector/   Vector config + parser tests
 ingest/      AuthEvent validation -> Redis
 engine/      detection engine + rules
 scorer/      enrichment + scoring
-scripts/     lab checks (smoke, detect_smoke)
+responder/   Go responder: bans, locks, alerts
+scripts/     lab checks (smoke, detect_smoke, respond_smoke)
 docs/        design doc, ADRs
 ```
 
@@ -131,14 +155,14 @@ docs/        design doc, ADRs
 1. Lab and log pipeline (done)
 2. Detection rules (done)
 3. Enrichment and scoring (done)
-4. Go responder: expiring nftables bans, account lock, safety rails, Telegram alerts
+4. Responder (done)
 5. Case store and dashboard
 6. Attack simulator and evaluation report, v1.0.0
 
 ## Contributing
 
 Read the [design doc](docs/DESIGN.md) and open an issue first. PRs need
-`make test`, `make smoke` and `make detect-smoke` passing.
+`make lint`, `make test` and the three lab checks passing.
 
 ## Safety
 

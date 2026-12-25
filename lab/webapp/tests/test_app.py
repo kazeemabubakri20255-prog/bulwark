@@ -93,3 +93,26 @@ def test_username_is_escaped_on_success_page():
 def test_extra_users_for_office_and_stuffing_scenarios():
     assert main.extra_users(3) == "user01:Office-01!,user02:Office-02!,user03:Office-03!"
     assert main.extra_users(0) == ""
+
+
+ADMIN = {"Authorization": "Bearer admin-test-token"}
+
+
+def test_locked_account_cannot_log_in_until_unlocked(client):
+    assert client.post("/admin/lock", json={"username": "alice"}, headers=ADMIN).status_code == 200
+    r = client.post("/login", data={"username": "alice", "password": "Sunflower-42"})
+    assert r.status_code == 401
+    assert logged()[-1]["outcome"] == "failure"
+    client.post("/admin/unlock", json={"username": "alice"}, headers=ADMIN)
+    assert (
+        client.post("/login", data={"username": "alice", "password": "Sunflower-42"}).status_code
+        == 200
+    )
+
+
+def test_admin_endpoints_need_the_token(client):
+    for headers in ({}, {"Authorization": "Bearer wrong"}):
+        assert (
+            client.post("/admin/lock", json={"username": "bob"}, headers=headers).status_code == 401
+        )
+    assert "bob" not in main.LOCKED

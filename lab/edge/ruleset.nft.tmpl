@@ -1,6 +1,8 @@
 #!/usr/sbin/nft -f
 # ${VARS} are filled in by entrypoint.sh
-flush ruleset
+# replace only our own table: other tables (Docker's DNS NAT rules) must survive
+table inet bulwark
+delete table inet bulwark
 
 table inet bulwark {
     # filled by the responder: nft add element inet bulwark blocklist_v4 { 203.0.113.9 timeout 1h }

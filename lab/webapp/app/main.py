@@ -13,7 +13,7 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -44,6 +44,9 @@ def extra_users(count: int) -> str:
     return ",".join(f"user{n:02d}:Office-{n:02d}!" for n in range(1, count + 1))
 
 
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")
+LOCKED: set[str] = set()
+
 USERS = load_users(
     os.environ.get("LAB_USERS", "") + "," + extra_users(int(os.environ.get("LAB_EXTRA_USERS", "0")))
 )
@@ -60,7 +63,8 @@ def check_password(username: str, password: str) -> tuple[bool, bool]:
     if stored is None:
         hmac.compare_digest(candidate, _DUMMY_HASH)
         return False, False
-    return True, hmac.compare_digest(candidate, stored)
+    ok = hmac.compare_digest(candidate, stored)
+    return True, ok and username not in LOCKED
 
 
 def client_address(request: Request) -> tuple[str, int | None]:
@@ -150,3 +154,27 @@ def issue_token(request: Request, body: TokenRequest) -> JSONResponse:
             {"access_token": secrets.token_urlsafe(32), "token_type": "bearer", "expires_in": 3600}
         )
     return JSONResponse({"detail": "invalid credentials"}, status_code=401)
+
+
+class AccountRequest(BaseModel):
+    username: str
+
+
+def require_admin(authorization: str | None) -> None:
+    # nginx doesn't proxy /admin, so this is only reachable from the inside network
+    if not ADMIN_TOKEN or not hmac.compare_digest(authorization or "", f"Bearer {ADMIN_TOKEN}"):
+        raise HTTPException(status_code=401, detail="unauthorized")
+
+
+@app.post("/admin/lock")
+def lock_account(body: AccountRequest, authorization: str | None = Header(default=None)) -> dict:
+    require_admin(authorization)
+    LOCKED.add(body.username)
+    return {"locked": sorted(LOCKED)}
+
+
+@app.post("/admin/unlock")
+def unlock_account(body: AccountRequest, authorization: str | None = Header(default=None)) -> dict:
+    require_admin(authorization)
+    LOCKED.discard(body.username)
+    return {"locked": sorted(LOCKED)}

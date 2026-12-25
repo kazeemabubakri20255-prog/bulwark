@@ -4,6 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DC="docker compose"
+
+# this check attacks on purpose; don't let the responder ban its own attacker boxes
+ctl() { $DC exec -T -e BULWARK_ACTOR=smoke responder bulwark-responder ctl "$@"; }
+PREV_MODE=$(ctl mode | tr -d '\r')
+ctl mode dry-run
+trap 'ctl mode "$PREV_MODE" >/dev/null' EXIT
 SSH_IP=172.31.0.10
 WEB_IP=172.31.0.20
 GOOD_USER=alice

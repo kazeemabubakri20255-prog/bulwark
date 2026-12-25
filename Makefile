@@ -37,11 +37,23 @@ smoke: ## Phase 1 gate: real traffic on every surface, checked end to end
 detect-smoke: ## Phase 2+3 gates: real attacks fire the right rules and verdicts, normal users nothing
 	./scripts/detect_smoke.sh
 
+respond-smoke: ## Phase 4 gate: real bans, account lock, unblock, kill switch, alerts
+	./scripts/respond_smoke.sh
+
+responder: ## Responder status (mode, bans, recent actions)
+	$(COMPOSE) exec responder bulwark-responder ctl status
+
+unblock: ## Remove a ban: make unblock IP=1.2.3.4
+	$(COMPOSE) exec responder bulwark-responder ctl unblock $(IP)
+
+mode: ## Show or set the responder mode: make mode M=dry-run
+	$(COMPOSE) exec responder bulwark-responder ctl mode $(M)
+
 lint: ## ruff check + format check
 	ruff check .
 	ruff format --check .
 
-test: test-ingest test-engine test-scorer test-webapp test-collector ## Run all unit tests
+test: test-ingest test-engine test-scorer test-responder test-webapp test-collector ## Run all unit tests
 
 test-ingest: ## Ingest unit tests
 	cd ingest && python -m pytest -q
@@ -52,6 +64,9 @@ test-engine: ## Detection engine: rules, scenarios S1-S8 (set BULWARK_TEST_REDIS
 test-scorer: ## Scorer: enrichment, scoring, worked examples (set BULWARK_TEST_REDIS for runner tests)
 	cd scorer && python -m pytest -q
 
+test-responder: ## Go responder (set BULWARK_TEST_REDIS for the Redis store tests)
+	cd responder && go vet ./... && go test ./...
+
 test-webapp: ## Web target unit tests
 	cd lab/webapp && python -m pytest -q
 
@@ -59,4 +74,4 @@ test-collector: ## Collector parser tests (needs Docker)
 	docker run --rm -e INGEST_TOKEN=test -v "$(CURDIR)/collector:/etc/vector:ro" \
 		timberio/vector:0.48.0-debian test /etc/vector/vector.yaml /etc/vector/tests/parsers.test.yaml
 
-.PHONY: lint help lab down reset ps logs tail detections decisions attacker smoke detect-smoke test test-ingest test-engine test-scorer test-webapp test-collector
+.PHONY: lint help lab down reset ps logs tail detections decisions attacker smoke detect-smoke respond-smoke responder unblock mode test test-ingest test-engine test-scorer test-responder test-webapp test-collector

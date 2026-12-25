@@ -57,6 +57,28 @@ jobs:
           pip install -r requirements-dev.txt
           python -m pytest -q
 
+  responder:
+    name: Go responder
+    runs-on: ubuntu-24.04
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    defaults:
+      run:
+        working-directory: responder
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: responder/go.mod
+          cache-dependency-path: responder/go.sum
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
+        env:
+          BULWARK_TEST_REDIS: redis://localhost:6379/15
+
   collector:
     name: Collector parser tests
     runs-on: ubuntu-24.04
@@ -65,9 +87,9 @@ jobs:
       - run: make test-collector
 
   smoke:
-    name: Lab gates (pipeline, detection, scoring)
+    name: Lab gates (pipeline, detection, scoring, response)
     runs-on: ubuntu-24.04
-    needs: [lint, unit, collector]
+    needs: [lint, unit, responder, collector]
     steps:
       - uses: actions/checkout@v5
       - name: Docker version
@@ -78,6 +100,8 @@ jobs:
         run: make smoke
       - name: Phase 2+3 gates (live attacks vs detections and verdicts)
         run: make detect-smoke
+      - name: Phase 4 gate (real bans, account lock, unblock, kill switch)
+        run: make respond-smoke
       - name: Service logs on failure
         if: failure()
         run: docker compose logs --tail=100

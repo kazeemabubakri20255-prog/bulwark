@@ -23,8 +23,8 @@ def r():
     conn.flushdb()
 
 
-def scorer(r, name="s1"):
-    s = Scorer(r, Enricher(Allowlist([]), IntelFile(ENRICH)), CFG, consumer=name)
+def scorer(r, name="s1", key=b""):
+    s = Scorer(r, Enricher(Allowlist([]), IntelFile(ENRICH)), CFG, consumer=name, signing_key=key)
     s.start()
     return s
 
@@ -75,3 +75,14 @@ def test_known_good_login_read_from_redis(r):
     push(r, det(usernames=["bob"]))
     drain(scorer(r))
     assert any(x["points"] == -30 for x in decisions(r)[0]["reasons"])
+
+
+def test_decisions_are_signed(r):
+    import hashlib
+    import hmac
+
+    push(r, det())
+    drain(scorer(r, key=b"k3y"))
+    ((_, fields),) = r.xrange(STREAM_OUT)
+    want = hmac.new(b"k3y", fields["decision"].encode(), hashlib.sha256).hexdigest()
+    assert fields["sig"] == want
