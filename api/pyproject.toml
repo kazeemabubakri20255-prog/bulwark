@@ -1,0 +1,28 @@
+[project]
+name = "bulwark-api"
+version = "0.5.0"
+description = "Bulwark case store: Postgres history of cases, decisions and actions, plus the dashboard API"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.4",
+    "uvicorn==0.58.0",
+    "psycopg[binary]==3.3.11",
+    "psycopg-pool==3.3.4",
+    "redis==8.2.1",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0", "httpx==0.29.0"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["bulwark_api"]
+
+[tool.setuptools.package-data]
+bulwark_api = ["schema.sql"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
