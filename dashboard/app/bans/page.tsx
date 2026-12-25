@@ -66,23 +66,23 @@ export default function BansPage() {
         <div className="sec-head"><h2 id="ban-h">Active bans</h2><span className="cap">they expire on their own, even if Bulwark is down</span></div>
         {data && data.bans.length === 0 ? <p className="cap">Nobody is banned right now.</p> : (
           <div className="scroll-x">
-            <table className="t">
+            <table className="t bans">
               <thead><tr><th scope="col">IP</th><th scope="col">Case</th><th scope="col">Why</th><th scope="col">Score</th><th scope="col">Ban</th><th scope="col">Expires</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead>
               <tbody>
                 {data?.bans.map((b) => {
                   const total = ([3600, 86400, 604800][Math.min(b.ban_number, 3) - 1]) || 3600;
                   return (
                     <tr key={b.ip}>
-                      <td className="mono" style={{ fontSize: 14 }}>{b.ip}</td>
-                      <td>{b.case ? <Link href={`/cases/${b.case.id}`} className="serif" style={{ fontSize: 16 }}>№ {caseNo(b.case.id)}</Link> : "–"}</td>
-                      <td>{b.case ? `${b.case.rules.join(", ")}${b.case.network ? ` · ${b.case.network.replace(" (simulated)", "")}` : ""}` : "–"}</td>
-                      <td className="mono">{b.case?.score ?? "–"}</td>
-                      <td className="mono">#{b.ban_number}</td>
-                      <td>
+                      <td className="mono b-ip" style={{ fontSize: 14 }}>{b.ip}</td>
+                      <td className="b-case">{b.case ? <Link href={`/cases/${b.case.id}`} className="serif" style={{ fontSize: 16 }}>№ {caseNo(b.case.id)}</Link> : "–"}</td>
+                      <td className="b-why">{b.case ? `${b.case.rules.join(", ")}${b.case.network ? ` · ${b.case.network.replace(" (simulated)", "")}` : ""}` : "–"}</td>
+                      <td className="mono b-score">{b.case?.score ?? "–"}</td>
+                      <td className="mono b-num">#{b.ban_number}</td>
+                      <td className="b-exp">
                         <span className="mono dim">{until(b.expires_in_s)}</span>
                         <div className="expiry"><i style={{ width: `${Math.min(100, (b.expires_in_s / total) * 100)}%` }} /></div>
                       </td>
-                      <td style={{ textAlign: "right" }}>
+                      <td className="b-act" style={{ textAlign: "right" }}>
                         <ControlButton small action="unblock" target={b.ip} label="Release" onDone={reload}
                           confirm={`Remove the ban on ${b.ip} and record it as a false positive?`} />
                       </td>
