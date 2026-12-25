@@ -43,6 +43,12 @@ respond-smoke: ## Phase 4 gate: real bans, account lock, unblock, kill switch, a
 dash-smoke: ## Phase 5 gate: blocks trace to their reasons in the dashboard, its controls work
 	./scripts/dash_smoke.sh
 
+eval: ## Phase 6: run S1-S8 on a fresh lab, check the v1 targets, write results/ and the README table
+	python3 simulator/run.py --fresh --readme
+
+eval-quick: ## Shorter evaluation on a fresh lab (CI)
+	python3 simulator/run.py --fresh --quick
+
 dashboard: ## Print the dashboard address
 	@echo "http://localhost:$${BULWARK_DASHBOARD_PORT:-3000}"
 
@@ -86,4 +92,4 @@ test-collector: ## Collector parser tests (needs Docker)
 	docker run --rm -e INGEST_TOKEN=test -v "$(CURDIR)/collector:/etc/vector:ro" \
 		timberio/vector:0.48.0-debian test /etc/vector/vector.yaml /etc/vector/tests/parsers.test.yaml
 
-.PHONY: lint help lab down reset ps logs tail detections decisions attacker smoke detect-smoke respond-smoke dash-smoke dashboard responder unblock mode test test-ingest test-engine test-scorer test-responder test-webapp test-collector test-api test-dashboard
+.PHONY: lint help lab down reset ps logs tail detections decisions attacker smoke detect-smoke respond-smoke dash-smoke eval eval-quick dashboard responder unblock mode test test-ingest test-engine test-scorer test-responder test-webapp test-collector test-api test-dashboard
