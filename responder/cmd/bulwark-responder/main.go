@@ -29,6 +29,8 @@ import (
 
 const (
 	streamDecisions = "bulwark:decisions"
+	streamCommands  = "bulwark:commands"
+	streamFeedback  = "bulwark:feedback"
 	group           = "responder"
 	heartbeatKey    = "bulwark:responder:heartbeat"
 )
@@ -93,6 +95,12 @@ func build(log *slog.Logger) (*respond.Responder, *redis.Client, error) {
 		SigningKey: []byte(key),
 		Log:        log,
 		AlertQuiet: 10 * time.Minute,
+		CommandKey: []byte(os.Getenv("COMMAND_KEY")),
+		Feedback: func(ctx context.Context, ip, actor string) error {
+			return rdb.XAdd(ctx, &redis.XAddArgs{Stream: streamFeedback, Values: map[string]any{
+				"ip": ip, "label": "false_positive", "actor": actor, "at": time.Now().UTC().Format(time.RFC3339),
+			}}).Err()
+		},
 	}
 	if u := os.Getenv("ACCOUNT_LOCK_URL"); u != "" {
 		r.Locker = lock.HTTP{LockURL: u, UnlockURL: os.Getenv("ACCOUNT_UNLOCK_URL"), Token: os.Getenv("ACCOUNT_LOCK_TOKEN")}
@@ -124,22 +132,24 @@ func main() {
 }
 
 func run(ctx context.Context, r *respond.Responder, rdb *redis.Client, log *slog.Logger) error {
-	err := rdb.XGroupCreateMkStream(ctx, streamDecisions, group, "0").Err()
-	if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
-		return err
+	for _, st := range []string{streamDecisions, streamCommands} {
+		err := rdb.XGroupCreateMkStream(ctx, st, group, "0").Err()
+		if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
+			return err
+		}
 	}
 	consumer, _ := os.Hostname()
 	mode, _ := r.State.Mode(ctx)
 	cfg := r.Guard.Config()
 	log.Info("responder running", "mode", mode, "ladder", cfg.Ladder, "allowlist", len(cfg.Allowlist),
-		"lab_mode", cfg.AllowPrivate, "channels", r.Alerts.(notify.Fanout).Channels())
+		"lab_mode", cfg.AllowPrivate, "channels", r.Alerts.(notify.Fanout).Channels(), "commands", len(r.CommandKey) > 0)
 
 	// "0" first: anything delivered to us before a crash and never acked
 	next := "0"
 	for ctx.Err() == nil {
 		rdb.Set(ctx, heartbeatKey, time.Now().Unix(), 30*time.Second)
 		res, err := rdb.XReadGroup(ctx, &redis.XReadGroupArgs{
-			Group: group, Consumer: consumer, Streams: []string{streamDecisions, next},
+			Group: group, Consumer: consumer, Streams: []string{streamDecisions, streamCommands, next, next},
 			Count: 50, Block: time.Second,
 		}).Result()
 		if errors.Is(err, redis.Nil) {
@@ -158,10 +168,17 @@ func run(ctx context.Context, r *respond.Responder, rdb *redis.Client, log *slog
 		for _, s := range res {
 			for _, m := range s.Messages {
 				got++
-				payload, _ := m.Values["decision"].(string)
 				sig, _ := m.Values["sig"].(string)
-				r.Handle(ctx, payload, sig)
-				rdb.XAck(ctx, streamDecisions, group, m.ID)
+				if s.Stream == streamCommands {
+					payload, _ := m.Values["command"].(string)
+					if err := r.Command(ctx, payload, sig); err != nil {
+						log.Warn("command", "id", m.ID, "err", err)
+					}
+				} else {
+					payload, _ := m.Values["decision"].(string)
+					r.Handle(ctx, payload, sig)
+				}
+				rdb.XAck(ctx, s.Stream, group, m.ID)
 			}
 		}
 		if got == 0 {
@@ -199,12 +216,7 @@ func ctl(ctx context.Context, r *respond.Responder, rdb *redis.Client, args []st
 		if len(args) != 2 {
 			return errors.New(usage)
 		}
-		if err := r.Unblock(ctx, args[1], actor); err != nil {
-			return err
-		}
-		return rdb.XAdd(ctx, &redis.XAddArgs{Stream: "bulwark:feedback", Values: map[string]any{
-			"ip": args[1], "label": "false_positive", "actor": actor, "at": time.Now().UTC().Format(time.RFC3339),
-		}}).Err()
+		return r.Unblock(ctx, args[1], actor)
 	case "unlock":
 		if len(args) != 2 {
 			return errors.New(usage)

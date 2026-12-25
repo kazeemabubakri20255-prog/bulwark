@@ -60,8 +60,12 @@ type Responder struct {
 	// repeat alerts for the same key and verdict are dropped for AlertQuiet,
 	// unless the decision did something new (a ban or a lock)
 	AlertQuiet time.Duration
-	mu         sync.Mutex
-	lastAlert  map[string]time.Time
+	// CommandKey verifies commands sent by the dashboard API
+	CommandKey []byte
+	// Feedback, when set, records an unblock as a false positive
+	Feedback  func(ctx context.Context, ip, actor string) error
+	mu        sync.Mutex
+	lastAlert map[string]time.Time
 }
 
 func Sign(key, payload []byte) string {
@@ -297,6 +301,9 @@ func (r *Responder) Unblock(ctx context.Context, target, actor string) error {
 	r.record1(ctx, act)
 	if act.Result != "applied" {
 		return errors.New(act.Detail)
+	}
+	if r.Feedback != nil {
+		return r.Feedback(ctx, ip.String(), actor)
 	}
 	return nil
 }
