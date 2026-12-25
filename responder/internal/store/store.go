@@ -45,6 +45,8 @@ type State interface {
 	ActiveUntil(ctx context.Context, ip string) (time.Time, bool, error)
 	RecordBan(ctx context.Context, ip string, at time.Time, ttl time.Duration) error
 	ClearBan(ctx context.Context, ip string) error
+	// ActiveBans returns every recorded ban with its expiry, expired ones included.
+	ActiveBans(ctx context.Context) (map[string]time.Time, error)
 	Audit(ctx context.Context, a Action) error
 }
 
@@ -110,6 +112,20 @@ func (s *Redis) ClearBan(ctx context.Context, ip string) error {
 	return s.R.HDel(ctx, KeyActiveBans, ip).Err()
 }
 
+func (s *Redis) ActiveBans(ctx context.Context) (map[string]time.Time, error) {
+	all, err := s.R.HGetAll(ctx, KeyActiveBans).Result()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]time.Time, len(all))
+	for ip, v := range all {
+		if t, err := time.Parse(time.RFC3339, v); err == nil {
+			out[ip] = t
+		}
+	}
+	return out, nil
+}
+
 func (s *Redis) Audit(ctx context.Context, a Action) error {
 	b, err := json.Marshal(a)
 	if err != nil {
@@ -128,6 +144,8 @@ type Memory struct {
 	History map[string][]time.Time
 	Active  map[string]time.Time
 	Actions []Action
+	// RecordErr, when set, makes RecordBan fail
+	RecordErr error
 }
 
 func NewMemory(m Mode) *Memory {
@@ -169,6 +187,9 @@ func (s *Memory) ActiveUntil(_ context.Context, ip string) (time.Time, bool, err
 func (s *Memory) RecordBan(_ context.Context, ip string, at time.Time, ttl time.Duration) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.RecordErr != nil {
+		return s.RecordErr
+	}
 	s.History[ip] = append(s.History[ip], at)
 	s.Active[ip] = at.Add(ttl)
 	return nil
@@ -179,6 +200,16 @@ func (s *Memory) ClearBan(_ context.Context, ip string) error {
 	defer s.mu.Unlock()
 	delete(s.Active, ip)
 	return nil
+}
+
+func (s *Memory) ActiveBans(context.Context) (map[string]time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]time.Time, len(s.Active))
+	for ip, t := range s.Active {
+		out[ip] = t
+	}
+	return out, nil
 }
 
 func (s *Memory) Audit(_ context.Context, a Action) error {

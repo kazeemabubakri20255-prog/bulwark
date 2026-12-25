@@ -152,10 +152,21 @@ func run(ctx context.Context, r *respond.Responder, rdb *redis.Client, log *slog
 	log.Info("responder running", "mode", mode, "ladder", cfg.Ladder, "allowlist", len(cfg.Allowlist),
 		"lab_mode", cfg.AllowPrivate, "channels", r.Alerts.(notify.Fanout).Channels(), "commands", len(r.CommandKey) > 0)
 
+	every := envDuration("RECONCILE_EVERY", 2*time.Minute)
+	var reconciled time.Time
+
 	// "0" first: anything delivered to us before a crash and never acked
 	next := "0"
 	for ctx.Err() == nil {
 		rdb.Set(ctx, heartbeatKey, time.Now().Unix(), 30*time.Second)
+		if time.Since(reconciled) >= every {
+			reconciled = time.Now()
+			if fixed, err := r.Reconcile(ctx); err != nil {
+				log.Error("reconcile", "err", err)
+			} else if len(fixed) > 0 {
+				log.Warn("reconcile fixed bans", "count", len(fixed))
+			}
+		}
 		res, err := rdb.XReadGroup(ctx, &redis.XReadGroupArgs{
 			Group: group, Consumer: consumer, Streams: []string{streamDecisions, streamCommands, next, next},
 			Count: 50, Block: time.Second,

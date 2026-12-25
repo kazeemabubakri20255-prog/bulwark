@@ -71,3 +71,23 @@ func TestRedisAudit(t *testing.T) {
 		t.Fatalf("%d audit entries", len(msgs))
 	}
 }
+
+func TestRedisActiveBans(t *testing.T) {
+	s := testRedis(t)
+	ctx := context.Background()
+	at := time.Date(2027, 1, 15, 8, 0, 0, 0, time.UTC)
+	if err := s.RecordBan(ctx, "8.8.4.4", at, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordBan(ctx, "8.8.8.8", at, 24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	s.R.HSet(ctx, KeyActiveBans, "9.9.9.9", "not a time")
+	bans, err := s.ActiveBans(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bans) != 2 || !bans["8.8.4.4"].Equal(at.Add(time.Hour)) || !bans["8.8.8.8"].Equal(at.Add(24*time.Hour)) {
+		t.Fatalf("got %v", bans)
+	}
+}

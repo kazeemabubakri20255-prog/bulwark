@@ -61,3 +61,42 @@ func TestRejectsTinyTTL(t *testing.T) {
 		t.Fatal("zero ttl accepted (nft would make the ban permanent)")
 	}
 }
+
+func TestListReadsBothSets(t *testing.T) {
+	n := NewNFT("inet", "bulwark")
+	n.run = func(_ context.Context, args ...string) ([]byte, error) {
+		if args[len(args)-1] == "blocklist_v4" {
+			return []byte(`{"nftables": [{"metainfo": {"version": "1.0.6"}}, {"set": {"family": "inet", "name": "blocklist_v4", "table": "bulwark", "type": "ipv4_addr", "flags": ["timeout"], "elem": [{"elem": {"val": "172.30.0.8", "timeout": 3600, "expires": 3541}}, {"elem": {"val": "172.30.0.9", "timeout": 86400, "expires": 86000}}]}}]}`), nil
+		}
+		return []byte(`{"nftables": [{"metainfo": {"version": "1.0.6"}}, {"set": {"family": "inet", "name": "blocklist_v6", "table": "bulwark", "type": "ipv6_addr", "flags": ["timeout"], "elem": ["2001:db8::1"]}}]}`), nil
+	}
+	bans, err := n.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]time.Duration{"172.30.0.8": 3541 * time.Second, "172.30.0.9": 86000 * time.Second, "2001:db8::1": 0}
+	if len(bans) != len(want) {
+		t.Fatalf("got %v", bans)
+	}
+	for ip, left := range want {
+		if bans[netip.MustParseAddr(ip)] != left {
+			t.Fatalf("%s: got %s, want %s", ip, bans[netip.MustParseAddr(ip)], left)
+		}
+	}
+}
+
+func TestListEmptySetAndErrors(t *testing.T) {
+	n := NewNFT("inet", "bulwark")
+	n.run = func(_ context.Context, args ...string) ([]byte, error) {
+		return []byte(`{"nftables": [{"set": {"name": "x", "flags": ["timeout"]}}]}`), nil
+	}
+	if bans, err := n.List(context.Background()); err != nil || len(bans) != 0 {
+		t.Fatalf("got %v %v", bans, err)
+	}
+	n.run = func(context.Context, ...string) ([]byte, error) {
+		return []byte("Error: No such file or directory"), errors.New("exit status 1")
+	}
+	if _, err := n.List(context.Background()); err == nil || !strings.Contains(err.Error(), "No such file") {
+		t.Fatalf("got %v", err)
+	}
+}
