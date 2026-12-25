@@ -145,3 +145,26 @@ jobs:
       - name: Tear down
         if: always()
         run: docker compose down -v
+
+  eval:
+    name: Evaluation (S1-S8 on a fresh lab)
+    runs-on: ubuntu-24.04
+    needs: [lint, unit, responder, dashboard, collector]
+    steps:
+      - uses: actions/checkout@v5
+      - name: make eval-quick
+        run: make eval-quick
+      - name: Results
+        if: always()
+        run: cat results/eval.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: results/
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose logs --tail=100
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
