@@ -1,0 +1,11 @@
+# SIMULATED threat feed for the lab ONLY. Off by default; turn on with
+# PREBLOCK_ENABLED=1. These are the individual known-bad IPs a real feed (such
+# as the AbuseIPDB blacklist) would return. The addresses are in the lab's own
+# outside range and describe no real host.
+entries:
+  - ip: 172.30.0.200
+    confidence: 97
+    hosting: true
+  - ip: 172.30.0.201
+    confidence: 96
+    hosting: true

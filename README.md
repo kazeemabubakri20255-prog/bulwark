@@ -134,6 +134,17 @@ and they expire even if Bulwark is down. Modes: enforce, dry-run, paused.
 Every action goes to an audit stream. See
 [ADR 0005](docs/adr/0005-responder-on-the-firewall-host.md).
 
+**Pre-blocking known-bad IPs (optional, off by default).** By default an IP is
+only banned once it attacks; reputation just raises the score. If you want the
+other trade-off, the `preblock` component reads a threat feed (a file, or the
+AbuseIPDB blacklist with `ABUSEIPDB_API_KEY`) and bans listed IPs before they
+reach the login. It bans nothing itself: it emits the same signed block decision
+the scorer does, so the allowlist, circuit breaker, mode and audit trail all
+still apply. Turn it on with `PREBLOCK_ENABLED=1`. It is floored high
+(`PREBLOCK_MIN_CONFIDENCE`, default 95), hosting-only by default, and capped per
+run, because banning on reputation alone will catch shared addresses that have
+done nothing to you. See [ADR 0010](docs/adr/0010-preblock-known-bad-ips.md).
+
 **Dashboard.** A Next.js app over a FastAPI + Postgres case store, designed
 as an evidence file rather than a generic dark SOC screen: oxblood and cream
 paper, with colour used like pens on a document (green for normal logins,
@@ -212,7 +223,7 @@ Detect: from the event that crossed the rule's threshold to the detection. Block
 ## Tests
 
 ```bash
-make test   # unit tests: ingest, engine, scorer, case store, responder (Go), web target, collector, dashboard types
+make test   # unit tests: ingest, engine, scorer, preblock, case store, responder (Go), web target, collector, dashboard types
 ```
 
 Includes the S1–S8 scenarios run offline and the two worked examples from the
