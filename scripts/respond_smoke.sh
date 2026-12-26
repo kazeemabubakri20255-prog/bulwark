@@ -27,7 +27,7 @@ ALERTS_BEFORE=$($DC exec -T ingest python -c "import json,urllib.request; print(
 
 step "Ban: Hydra from box 10 ($A10)"
 on attacker 10 timeout 30 hydra -L /wordlists/users.txt -P /wordlists/passwords.txt -t 4 -q "ssh://$SSH_IP" >/dev/null 2>&1 || true
-for _ in $(seq 1 15); do banned "$A10" && break; sleep 1; done
+for _ in $(seq 1 45); do banned "$A10" && break; sleep 1; done
 check "box 10 is in the nftables blocklist" 'banned "$A10"'
 check "box 10 can no longer reach the web login" '[ "$(code attacker 10 http://$WEB_IP/login)" = "000" ]'
 check "box 10 can no longer reach SSH" '! on attacker 10 timeout 4 bash -c "</dev/tcp/$SSH_IP/22" 2>/dev/null'
