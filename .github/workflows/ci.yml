@@ -21,7 +21,7 @@ jobs:
       - run: ruff format --check .
 
   unit:
-    name: Unit tests (ingest, engine, scorer, case store, web target)
+    name: Unit tests (ingest, engine, scorer, preblock, case store, web target)
     runs-on: ubuntu-24.04
     services:
       redis:
@@ -56,6 +56,11 @@ jobs:
         working-directory: scorer
         env:
           BULWARK_TEST_REDIS: redis://localhost:6379/15
+        run: |
+          pip install -e '.[test]'
+          python -m pytest -q
+      - name: Pre-block feeder
+        working-directory: preblock
         run: |
           pip install -e '.[test]'
           python -m pytest -q

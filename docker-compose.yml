@@ -186,6 +186,30 @@ services:
     depends_on:
       redis: { condition: service_healthy }
 
+  # Optional, off by default. Bans known-bad IPs from a threat feed before they
+  # attack, by emitting the same signed block decisions the scorer does, so the
+  # responder's allowlist, circuit breaker and mode still apply. Turn on with
+  # PREBLOCK_ENABLED=1. See ADR 0010.
+  preblock:
+    build: ./preblock
+    image: bulwark/preblock:dev
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      SIGNING_KEY: ${BULWARK_SIGNING_KEY:-lab-signing-key}
+      ALLOWLIST: ${BULWARK_ALLOWLIST:-}
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
+      PREBLOCK_ENABLED: ${PREBLOCK_ENABLED:-0}
+      PREBLOCK_MIN_CONFIDENCE: ${PREBLOCK_MIN_CONFIDENCE:-95}
+      PREBLOCK_HOSTING_ONLY: ${PREBLOCK_HOSTING_ONLY:-1}
+      PREBLOCK_EVERY_S: ${PREBLOCK_EVERY_S:-600}
+      PREBLOCK_MAX_PER_RUN: ${PREBLOCK_MAX_PER_RUN:-20}
+      PREBLOCK_FEED_FILE: /etc/bulwark/intel/lab-threatfeed.yaml
+    networks: [core]
+    volumes:
+      - ./lab/intel:/etc/bulwark/intel:ro
+    depends_on:
+      redis: { condition: service_healthy }
+
   # Runs inside the edge's network namespace so it can change the edge's
   # nftables rules, the way it would run on a real firewall host.
   responder:

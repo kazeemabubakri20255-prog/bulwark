@@ -65,7 +65,7 @@ lint: ## ruff check + format check
 	ruff check .
 	ruff format --check .
 
-test: test-ingest test-engine test-scorer test-responder test-webapp test-collector test-api ## Run all unit tests
+test: test-ingest test-engine test-scorer test-preblock test-responder test-webapp test-collector test-api ## Run all unit tests
 
 test-ingest: ## Ingest unit tests
 	cd ingest && python -m pytest -q
@@ -75,6 +75,9 @@ test-engine: ## Detection engine: rules, scenarios S1-S8 (set BULWARK_TEST_REDIS
 
 test-scorer: ## Scorer: enrichment, scoring, worked examples (set BULWARK_TEST_REDIS for runner tests)
 	cd scorer && python -m pytest -q
+
+test-preblock: ## Pre-block feeder unit tests
+	cd preblock && python -m pytest -q
 
 test-responder: ## Go responder (set BULWARK_TEST_REDIS for the Redis store tests)
 	cd responder && go vet ./... && go test ./...
@@ -92,4 +95,4 @@ test-collector: ## Collector parser tests (needs Docker)
 	docker run --rm -e INGEST_TOKEN=test -v "$(CURDIR)/collector:/etc/vector:ro" \
 		timberio/vector:0.48.0-debian test /etc/vector/vector.yaml /etc/vector/tests/parsers.test.yaml
 
-.PHONY: lint help lab down reset ps logs tail detections decisions attacker smoke detect-smoke respond-smoke dash-smoke eval eval-quick dashboard responder unblock mode test test-ingest test-engine test-scorer test-responder test-webapp test-collector test-api test-dashboard
+.PHONY: lint help lab down reset ps logs tail detections decisions attacker smoke detect-smoke respond-smoke dash-smoke eval eval-quick dashboard responder unblock mode test test-ingest test-engine test-scorer test-preblock test-responder test-webapp test-collector test-api test-dashboard

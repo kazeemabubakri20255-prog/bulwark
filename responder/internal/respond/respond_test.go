@@ -346,3 +346,21 @@ func TestStaleEvidenceIsRecordedNotActedOn(t *testing.T) {
 		t.Fatalf("fresh evidence: %s", got)
 	}
 }
+
+func TestFeedBlockWithoutEvidenceIsNotStale(t *testing.T) {
+	g := newRig(t, store.Enforce, "")
+	g.r.MaxEvidenceAge = 10 * time.Minute
+	var d map[string]any
+	_ = json.Unmarshal([]byte(decision("block", "src_ip", ip.String(), "block_ip:"+ip.String(), "notify:block")), &d)
+	d["rule_id"] = "FEED"
+	d["rule_name"] = "threat feed"
+	d["evidence_last_seen"] = ""
+	b, _ := json.Marshal(d)
+	acts := g.handle(string(b))
+	if got := results(acts); !strings.HasPrefix(got, "block_ip=applied") {
+		t.Fatalf("feed block should ban, got %s", got)
+	}
+	if g.fw.Bans[ip] != time.Hour {
+		t.Fatalf("ban = %s, want 1h", g.fw.Bans[ip])
+	}
+}
