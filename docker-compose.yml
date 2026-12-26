@@ -19,6 +19,7 @@ x-lab-env: &lab-env
   EDGE_INSIDE_IP: 172.31.0.2
   SSH_TARGET_IP: 172.31.0.10
   WEB_TARGET_IP: 172.31.0.20
+  PORTAL_WEB_IP: 172.31.0.24
 
 name: bulwark
 
@@ -78,6 +79,32 @@ services:
     depends_on:
       edge: { condition: service_healthy }
       webapp: { condition: service_healthy }
+
+  portal-app:
+    image: bulwark/webapp:dev
+    build: ./lab/webapp
+    environment:
+      LAB_USERS: ${PORTAL_USERS:-ade:Harmattan-55,sade:Marina-21,tunde:Lekki-77}
+      LAB_EXTRA_USERS: "20"
+      TRUSTED_PROXIES: 172.31.0.24
+      ADMIN_TOKEN: ${BULWARK_ADMIN_TOKEN:-lab-admin-token}
+      AUTH_LOG: /var/log/bulwark/web/portal.jsonl
+      TARGET_HOST: portal-web
+    networks:
+      inside: { ipv4_address: 172.31.0.25 }
+    volumes:
+      - web_logs:/var/log/bulwark/web
+
+  portal-web:
+    build: ./lab/portal-web
+    image: bulwark/portal-web:dev
+    environment: *lab-env
+    cap_add: [NET_ADMIN]
+    networks:
+      inside: { ipv4_address: 172.31.0.24 }
+    depends_on:
+      edge: { condition: service_healthy }
+      portal-app: { condition: service_healthy }
 
   attacker:
     build: ./lab/attacker
